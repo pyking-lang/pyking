@@ -1,0 +1,10 @@
+# A '?' in one branch of an 'if ... then ... else' still makes the whole
+# function return an Option.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def pick(s: String, fallback: Bool):
+    if fallback then 0 else int_option(s)?
+
+print(pick("1", false))

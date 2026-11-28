@@ -20,7 +20,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for a different error type), and `src/lower_try.ml` makes each a
   `match`, so every target supports them. `?` is refused outside a
   function; both are refused inside a lambda, a comprehension, a
-  `while` condition, a `case` guard and a default.
+  `while` condition, a `case` guard and a default. A function whose
+  `?` and whose other results disagree -- `int_option(s)? + 100` as the
+  value it ends in, not `Some(...)` -- is refused with a message that
+  says what the `?` returns, names the other path by its code, and
+  offers both fixes: wrap that value, or use `??` with a default. An
+  Option used as its value (`int_option(s) + 1`) is told the same ways
+  to take the value out.
 - A branch of a value-form `if` or `match` may end in `return`, which
   leaves the function instead of giving the binding a value:
   `head = match xs: case [x, ..rest]: x; case []: return 0`.

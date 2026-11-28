@@ -1,0 +1,14 @@
+# '?' on an Option, and a body ending in a Result: an Option and a
+# Result cannot be mixed.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd")
+
+def both(s):
+    n = int_option(s)?
+    half(n)
+
+print(both("8"))

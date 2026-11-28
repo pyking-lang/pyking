@@ -1,0 +1,10 @@
+# 'Some(int_option(s) + 1)' adds to the Option itself; the message says
+# how to take the value out first.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def next_number(s: String) -> Option(Int):
+    Some(int_option(s) + 1)
+
+print(next_number("1"))

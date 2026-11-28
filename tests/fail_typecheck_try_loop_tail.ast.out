@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_loop_tail.pyk' 11:4-11:7 Type error: 'total'
+  has to return one type, and it would return two: the '?' in
+  'int_option(x)?' on line 10 takes the value out of an Option, and
+  where there is none it returns None from 'total' at once, so 'total'
+  returns an Option. But the value 'total' ends in, 'sum', has type
+  Int. To return the value as an Option, wrap it: Some(sum). To make
+  'total' return Int instead, give a default in place of '?':
+  int_option(x) ?? 0

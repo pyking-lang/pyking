@@ -350,9 +350,20 @@ let builtin_info = { file = "<builtin>"; row1 = 1; col1 = 0; row2 = 1; col2 = 0 
 let empty_info = { file = "<empty>"; row1 = 1; col1 = 0; row2 = 1; col2 = 0 }
 
 (** One `return` in the body being inferred, or the value its body ends
-    in: where it is written, what it gives, and whether it is a `return`
-    with nothing after it, whose `()` an error then explains. *)
-type given = { given_info : info; given_type : typ; given_bare : bool }
+    in: where it is written, what it gives, and what gave it -- which is
+    what an error naming two paths that disagree says of each. *)
+type given = { given_info : info; given_type : typ; given_from : given_from }
+
+(** What a path out of a body is: a `return` with a value (its text, where
+    it is short enough to quote), one with nothing after it, the value
+    the body ends in, or a `?` returning the `None` or the `Error` of the
+    operand quoted (`try_error` is the Result's error type, None for an
+    Option). *)
+and given_from =
+  | From_return of string option
+  | From_bare_return
+  | From_tail of string option
+  | From_try of { try_operand : string option; try_error : typ option; try_value : typ }
 
 (** What the current inference has gathered: the `return`s the body
     being worked out has shown so far. *)
@@ -1369,13 +1380,13 @@ let with_signature store sym type_ =
 (** store gathering into a different frame. store -> frame -> store *)
 let with_frame store frame = { store with frame }
 
-(** store whose frame has seen a `return` at info giving type_; `bare`
-    when nothing was written after it. store -> info -> typ -> store *)
-let returning ?(bare = false) store info type_ =
+(** store whose frame has seen a path out at info giving type_, which
+    `from` says what it is. store -> info -> typ -> given_from -> store *)
+let returning store info type_ from =
   with_frame store
     {
       returns =
-        store.frame.returns @ [ { given_info = info; given_type = type_; given_bare = bare } ];
+        store.frame.returns @ [ { given_info = info; given_type = type_; given_from = from } ];
     }
 
 (** store with what an inner check found out (environments, instances,
@@ -1641,6 +1652,59 @@ and alternative_scalar expr left_type right_type =
     | EBinary (_, BOr Symbol, _, _, _) -> on_ints "'or' or '|'"
     | _ -> ""
 
+(** What `?` and `??` were given: an Option of a value, a Result of a
+    value and an error, a type nothing has decided yet, or something
+    else. An Option or a Result is one whose constructors this module
+    reaches unqualified, since lower_try.ml writes `Some`, `Ok` and the
+    rest to take it apart. *)
+type tried =
+  | Tried_option of string * typ
+  | Tried_result of string * typ * typ
+  | Tried_unsettled
+  | Tried_other
+
+(** What a `?` or a `??` takes apart, from its operand's type.
+    typ -> store -> tried *)
+let tried type_ store =
+  match prune type_ store with
+  | TCon (_, canonical, args, _) -> (
+      let reaches c = SMap.find_opt c store.constructors = Some canonical in
+      match args with
+      | [ value ] when reaches "Some" && reaches "None" -> Tried_option (canonical, value)
+      | [ value; error ] when reaches "Ok" && reaches "Error" ->
+          Tried_result (canonical, value, error)
+      | _ -> Tried_other)
+  | t when is_meta t -> Tried_unsettled
+  | _ -> Tried_other
+
+(** The number written as a tuple's index, `a[2]` or `a[-1]`, or None
+    where the index is anything else. expr -> int option *)
+let tuple_index index =
+  match index with
+  | EInt (_, k, _) -> Some k
+  | ENeg (_, EInt (_, k, _), _) -> Some (-k)
+  | _ -> None
+
+(** What an operator's message adds where an operand is an Option or a
+    Result whose value would have been accepted: the value is inside it,
+    and the ways to take it out. typ -> typ -> store -> string *)
+let wrapped_operand_note left right store =
+  let one t =
+    match tried t store with
+    | Tried_option (_, value) -> Some ("an Option", "None", printed (displayed (zonk value store) store))
+    | Tried_result (_, value, _) -> Some ("a Result", "an Error", printed (displayed (zonk value store) store))
+    | _ -> None
+  in
+  match (match one left with Some x -> Some x | None -> one right) with
+  | Some (kind, absent, value) ->
+      Printf.sprintf
+        ". The %s is inside %s, which may hold %s instead; take the value \
+         out first: with '?', which returns %s from the function where \
+         there is no value, with '??' and a default, as in 'x ?? d', or \
+         with 'match'"
+        value kind absent absent
+  | None -> ""
+
 (** The Type_error for an operator applied to what it does not accept,
     naming what it does.
     expr -> string -> [(kind, kind)] -> typ -> typ -> store -> exn *)
@@ -1671,9 +1735,10 @@ let operator_error expr spelling rows left_type right_type store =
   in
   Type_error
     ( info,
-      Printf.sprintf "`%s` cannot be applied to %s and %s; it accepts %s%s"
+      Printf.sprintf "`%s` cannot be applied to %s and %s; it accepts %s%s%s"
         spelling (printed mine) (printed theirs) accepted
-        (alternative expr (zonk left_type store) (zonk right_type store)) )
+        (alternative expr (zonk left_type store) (zonk right_type store))
+        (wrapped_operand_note left_type right_type store) )
 
 (* --- agreement --- *)
 
@@ -3688,40 +3753,211 @@ let argument_error ?(note = "") position actual expected arg store =
       Printf.sprintf "argument %d has type %s, but %s was expected%s" position
         (printed_nested mine) (printed_nested theirs) note )
 
+(** An expression's text, to quote it in a message, or None where it is
+    too long to read in one. expr -> string option *)
+let quoted_code e =
+  let text = Syntax.pprint_expr Syntax.default_config e 0 in
+  if String.length text <= 40 && not (String.contains text '\n') then Some text else None
+
+(** The text of the value a body ends in, where its last statement is an
+    expression short enough to quote. stmt -> string option *)
+let tail_text = function SExprStmt (_, e, _) -> quoted_code e | _ -> None
+
+(** A value a `??` can fall back on, written for the value's type, as an
+    example to put in a suggestion. typ -> store -> string *)
+let default_example value store =
+  match prune value store with
+  | TInt _ -> "0"
+  | TFloat _ -> "0.0"
+  | TString _ -> "\"\""
+  | TBool _ -> "false"
+  | TList _ -> "[]"
+  | _ -> "<default>"
+
+(** What a `?` does, said of the operand it is written on and the
+    function `name` it returns from (or "the function"): the first half
+    of every message that refuses a `?` for what it returns.
+    ?line:int -> string option -> typ option -> string -> store -> string *)
+let try_explained ?line operand error name store =
+  let on =
+    match (operand, line) with
+    | Some text, Some line -> Printf.sprintf "the '?' in '%s?' on line %d" text line
+    | None, Some line -> Printf.sprintf "the '?' on line %d" line
+    | Some text, None -> Printf.sprintf "the '?' in '%s?'" text
+    | None, None -> "'?'"
+  in
+  match error with
+  | None ->
+      Printf.sprintf
+        "%s takes the value out of an Option, and where there is none it \
+         returns None from %s at once"
+        on name
+  | Some error ->
+      Printf.sprintf
+        "%s takes the value out of a Result, and where it is an Error it \
+         returns that Error, of type %s, from %s at once"
+        on (shown error store) name
+
 (** What explains a `()` that a `return` with nothing after it gave, if
     one of given is that `return`. [given] -> string *)
 let bare_note given =
-  match List.find_opt (fun g -> g.given_bare) given with
+  match List.find_opt (fun g -> g.given_from = From_bare_return) given with
   | Some g ->
       Printf.sprintf
         "; the 'return' on line %d has nothing after it, so it gives ()"
         g.given_info.row1
   | None -> ""
 
+(** What one path out of `name` gives, said in a way a reader can find
+    it by: "the value 'f' ends in, 'n + 1', is Int". A `?` is not said
+    this way (`try_explained` is). given -> string -> store -> string *)
+let path_said g name store =
+  let type_ = shown g.given_type store in
+  match g.given_from with
+  | From_tail (Some text) -> Printf.sprintf "the value '%s' ends in, '%s', has type %s" name text type_
+  | From_tail None -> Printf.sprintf "the value '%s' ends in, on line %d, has type %s" name g.given_info.row1 type_
+  | From_return (Some text) ->
+      Printf.sprintf "the 'return %s' on line %d gives %s" text g.given_info.row1 type_
+  | From_return None -> Printf.sprintf "the 'return' on line %d gives %s" g.given_info.row1 type_
+  | From_bare_return ->
+      Printf.sprintf "the 'return' on line %d has nothing after it, so it gives ()" g.given_info.row1
+  | From_try _ -> Printf.sprintf "the '?' on line %d" g.given_info.row1
+
+(** The message for two paths out of `name` that cannot be one type,
+    where one of them -- or both -- is a `?`, or None where neither is.
+    It says what the `?` does and so what it makes the function return,
+    what the other path gives, and how to make them one.
+    given -> given -> string -> store -> string option *)
+let try_paths_message one other name store =
+  let quoted = Printf.sprintf "'%s'" name in
+  let opener = Printf.sprintf "%s has to return one type, and it would return two: " quoted in
+  match (one.given_from, other.given_from) with
+  | From_try a, From_try b -> (
+      let line g = g.given_info.row1 in
+      let op t d = Option.value t ~default:d in
+      let where g text =
+        match text with
+        | Some text -> Printf.sprintf "the '?' in '%s?' on line %d" text (line g)
+        | None -> Printf.sprintf "the '?' on line %d" (line g)
+      in
+      match (a.try_error, b.try_error) with
+      | Some ea, Some eb ->
+          Some
+            (Printf.sprintf
+               "%s%s returns errors of type %s from it, and %s errors of type \
+                %s. Each '?' on a Result returns its Error from the function, so \
+                their errors must be of one type. Convert one first, as in \
+                result.map_error(f, %s)?"
+               opener (where one a.try_operand) (shown ea store) (where other b.try_operand)
+               (shown eb store) (op b.try_operand "r"))
+      | None, None -> None
+      | _ ->
+          let opt, res = if a.try_error = None then (one, other) else (other, one) in
+          let opt_op, res_op =
+            match (opt.given_from, res.given_from) with
+            | From_try o, From_try r -> (op o.try_operand "o", op r.try_operand "r")
+            | _ -> ("o", "r")
+          in
+          Some
+            (Printf.sprintf
+               "%s%s is on an Option, so where there is no value it returns \
+                None, and %s is on a Result, so it returns an Error. A function returns an Option or a Result, never \
+                both. To return an Option, keep only the Result's value: \
+                result.ok(%s)?. To return a Result, give the missing value an \
+                error: result.ok_or(%s, problem)?"
+               opener (where opt (Some opt_op)) (where res (Some res_op)) res_op opt_op))
+  | From_try t, _ | _, From_try t ->
+      let try_g, path = match one.given_from with From_try _ -> (one, other) | _ -> (other, one) in
+      let explained = try_explained ~line:try_g.given_info.row1 t.try_operand t.try_error quoted store in
+      let makes =
+        match t.try_error with
+        | None -> Printf.sprintf "so %s returns an Option" quoted
+        | Some _ -> Printf.sprintf "so %s returns a Result" quoted
+      in
+      let said = path_said path name store in
+      let text = match path.given_from with From_tail t | From_return t -> t | _ -> None in
+      let wrapper = if t.try_error = None then "Some" else "Ok" in
+      let returned = match path.given_from with From_return _ -> "return " | _ -> "" in
+      let operand = Option.value t.try_operand ~default:"e" in
+      let fix =
+        match (tried path.given_type store, t.try_error) with
+        | Tried_result _, None ->
+            Printf.sprintf
+              "An Option and a Result cannot be mixed. To return an Option, \
+               keep only the Result's value: %sresult.ok(%s). To return a \
+               Result, give the missing value an error: result.ok_or(%s, problem)?"
+              returned (Option.value text ~default:"...") operand
+        | Tried_option _, Some _ ->
+            Printf.sprintf
+              "An Option and a Result cannot be mixed. To return a Result, give \
+               the missing value an error: %sresult.ok_or(%s, problem). To \
+               return an Option, keep only the Result's value: result.ok(%s)?"
+              returned (Option.value text ~default:"...") operand
+        | Tried_result (_, _, theirs), Some mine ->
+            Printf.sprintf
+              "Their errors are of different types, %s and %s. Convert one \
+               first, as in result.map_error(f, %s)?"
+              (shown mine store) (shown theirs store) operand
+        | _ when path.given_from = From_bare_return ->
+            if t.try_error = None then
+              "To return no value from there, write 'return None'"
+            else "To return an error from there, write 'return Error(...)'"
+        | _ ->
+            let wrap =
+              match text with
+              | Some text -> Printf.sprintf "%s%s(%s)" returned wrapper text
+              | None -> Printf.sprintf "%s(...)" wrapper
+            in
+            Printf.sprintf
+              "To return the value as %s, wrap it: %s. To make %s return %s \
+               instead, give a default in place of '?': %s ?? %s"
+              (if t.try_error = None then "an Option" else "a Result")
+              wrap quoted (shown path.given_type store) operand (default_example t.try_value store)
+      in
+      Some (Printf.sprintf "%s%s, %s. But %s. %s" opener explained makes said fix)
+  | _ -> None
+
 (** The single type every way out of a body gives, and the store that
     makes them one. Each is unified with the ones before it, so a base
     case returning `[]` settles against a branch returning `[Int]`; two
-    that cannot be one type are refused at the later one. At least one is
-    required. [given] -> string -> store -> (typ, store) *)
+    that cannot be one type are refused at the later one, which is
+    blamed together with the first earlier one it disagrees with. At
+    least one is required. [given] -> string -> store -> (typ, store) *)
 let one_type given name store =
   match given with
   | [] -> invalid_arg "one_type: nothing given"
   | first :: rest ->
-      List.fold_left
-        (fun (worth, store) later ->
-          match agree (Some worth) (Some later.given_type) store with
-          | Some both, store -> (both, store)
-          | None, store ->
-              raise
-                (Type_error
-                   ( later.given_info,
-                     Printf.sprintf
-                       "'%s' gives %s on one path, but %s on this one; a \
-                        function has one return type%s"
-                       name (shown worth store)
-                       (shown later.given_type store)
-                       (bare_note (first :: rest)) )))
-        (first.given_type, store) rest
+      let _, (worth, store) =
+        List.fold_left
+          (fun (seen, (worth, store)) later ->
+            match agree (Some worth) (Some later.given_type) store with
+            | Some both, store -> (seen @ [ later ], (both, store))
+            | None, store ->
+                let earlier =
+                  match
+                    List.find_opt
+                      (fun g -> fst (agree (Some g.given_type) (Some later.given_type) store) = None)
+                      seen
+                  with
+                  | Some g -> g
+                  | None -> first
+                in
+                let message =
+                  match try_paths_message earlier later name store with
+                  | Some message -> message
+                  | None ->
+                      Printf.sprintf
+                        "'%s' gives %s on one path, but %s on this one; a \
+                         function has one return type%s"
+                        name (shown worth store)
+                        (shown later.given_type store)
+                        (bare_note (first :: rest))
+                in
+                raise (Type_error (later.given_info, message)))
+          ([ first ], (first.given_type, store))
+          rest
+      in
+      (worth, store)
 
 (** Every metavariable still open in the types an environment binds.
     These are the ones a definition written there may *not* generalise:
@@ -4116,38 +4352,26 @@ let check_annotation ?(env = SMap.empty) ?(what = ("binding", "value")) annotati
                             that type, and this one does"
                            v) )))
 
-(** What `?` and `??` were given: an Option of a value, a Result of a
-    value and an error, a type nothing has decided yet, or something
-    else. An Option or a Result is one whose constructors this module
-    reaches unqualified, since lower_try.ml writes `Some`, `Ok` and the
-    rest to take it apart. *)
-type tried =
-  | Tried_option of string * typ
-  | Tried_result of string * typ * typ
-  | Tried_unsettled
-  | Tried_other
-
-(** What a `?` or a `??` takes apart, from its operand's type.
-    typ -> store -> tried *)
-let tried type_ store =
-  match prune type_ store with
-  | TCon (_, canonical, args, _) -> (
-      let reaches c = SMap.find_opt c store.constructors = Some canonical in
-      match args with
-      | [ value ] when reaches "Some" && reaches "None" -> Tried_option (canonical, value)
-      | [ value; error ] when reaches "Ok" && reaches "Error" ->
-          Tried_result (canonical, value, error)
-      | _ -> Tried_other)
-  | t when is_meta t -> Tried_unsettled
-  | _ -> Tried_other
-
-(** The number written as a tuple's index, `a[2]` or `a[-1]`, or None
-    where the index is anything else. expr -> int option *)
-let tuple_index index =
-  match index with
-  | EInt (_, k, _) -> Some k
-  | ENeg (_, EInt (_, k, _), _) -> Some (-k)
-  | _ -> None
+(** What a value that is not wrapped needs, where `declared` is an Option
+    or a Result and `actual` is what it holds: the value written inside
+    `Some(...)` or `Ok(...)`, after a `return` where `returned`. Empty
+    where that is not what is wrong.
+    ?returned:bool -> typ -> typ -> string option -> store -> string *)
+let wrap_hint ?(returned = false) declared actual text store =
+  let wrapper =
+    match tried declared store with
+    | Tried_option (_, value) -> Some ("Some", value)
+    | Tried_result (_, value, _) -> Some ("Ok", value)
+    | _ -> None
+  in
+  match wrapper with
+  | Some (wrapper, value) when unify value actual store <> None -> (
+      match text with
+      | Some text ->
+          Printf.sprintf ". The value has to be wrapped: %s%s(%s)"
+            (if returned then "return " else "") wrapper text
+      | None -> Printf.sprintf ". The value has to be wrapped in %s(...)" wrapper)
+  | _ -> ""
 
 (** The part an index written `k` takes of a tuple of `count` parts, a
     negative one counting from the end, or None outside it.
@@ -4157,28 +4381,31 @@ let tuple_position count k =
   if at >= 0 && at < count then Some at else None
 
 (** Checks a return's type against return_type, or -- while one is being
-    worked out -- collects it into store's frame.
-    typ option -> expected -> info -> store -> store *)
-let check_return ?(bare = false) actual return_type info store =
+    worked out -- collects it into store's frame, as what `from` says it
+    is (a `return` by default).
+    ?from:given_from -> typ option -> expected -> info -> store -> store *)
+let check_return ?(from = From_return None) actual return_type info store =
   match actual with
   (* `return loop: continue` -- the statement never falls through, so no
      value is ever returned here. *)
   | None -> store
   | Some actual -> (
       match return_type with
-      | Inferring -> returning ~bare store info actual
+      | Inferring -> returning store info actual from
       | No_function -> store
       | Declared declared -> (
           match unify declared actual store with
           | Some answer -> answer
           | None ->
+              let text = match from with From_return text -> text | _ -> None in
               raise
                 (Type_error
                    ( info,
                      Printf.sprintf
-                       "this function returns %s, but this 'return' gives %s%s"
+                       "this function returns %s, but this 'return' gives %s%s%s"
                        (shown declared store) (shown actual store)
-                       (list_subtype_hint store declared actual) ))))
+                       (list_subtype_hint store declared actual)
+                       (wrap_hint ~returned:true declared actual text store) ))))
 
 (** The store in which what a pattern matches has the shape the pattern
     looks at. typ -> typ -> info -> store -> store *)
@@ -4918,6 +5145,7 @@ and statement_rule ?(discarded = false) statement env return_type acc_type store
                    (shown declared store) ))
       | _ -> ());
       let at = if bare then info else expr_info e in
+      let from = if bare then From_bare_return else From_return (quoted_code e) in
       let wanted =
         (* `return [self]` or `return Ok(Circle(1))` where the result
            type is written: as for the value a body ends in
@@ -4930,7 +5158,7 @@ and statement_rule ?(discarded = false) statement env return_type acc_type store
         | _ -> None
       in
       (match wanted with
-      | Some (actual, store) -> (None, env, check_return ~bare (Some actual) return_type at store)
+      | Some (actual, store) -> (None, env, check_return ~from (Some actual) return_type at store)
       | None ->
           let actual, store = check_expr e env store in
           let store =
@@ -4939,7 +5167,7 @@ and statement_rule ?(discarded = false) statement env return_type acc_type store
                 match coerced store (expr_sym e) declared actual with Some answer -> answer | None -> store)
             | _ -> store
           in
-          (None, env, check_return ~bare (Some actual) return_type at store))
+          (None, env, check_return ~from (Some actual) return_type at store))
   | SClass (info, c, _) -> (Some (unit_type info), env, check_class info c env store)
   | SReturnStmt (info, inner, _) ->
       (* `return if c: ...` -- the same rule, against whatever the branch
@@ -5265,23 +5493,36 @@ and check_try info operand sym env store =
         raise
           (Type_error
              ( expr_info operand,
-               "'?' takes an Option or a Result apart, and nothing here says \
-                which this is; annotate it" ))
+               Printf.sprintf
+                 "'?' takes the value out of an Option or a Result, and nothing \
+                  here says which %s is. Write its type where it is bound, as in \
+                  '%s: Option(Int)' or '%s: Result(Int, String)'"
+                 (match quoted_code operand with Some t -> "'" ^ t ^ "'" | None -> "this")
+                 (match operand with EVar (_, name, _) -> name | _ -> "x")
+                 (match operand with EVar (_, name, _) -> name | _ -> "x") ))
     | Tried_other ->
         raise
           (Type_error
              ( expr_info operand,
                Printf.sprintf
-                 "'?' takes an Option or a Result apart, and this is %s" (shown operand_type store) ))
+                 "'?' takes the value out of an Option or a Result, and returns \
+                  from the function where there is none; but %s is %s, which is \
+                  neither, so there is nothing to take out. Write it without '?'"
+                 (match quoted_code operand with Some t -> "'" ^ t ^ "'" | None -> "this")
+                 (shown operand_type store) ))
   in
-  let what =
-    match tried operand_type store with Tried_option _ -> "None" | _ -> "its Error"
-  in
+  let text = quoted_code operand in
+  let quoted = match text with Some t -> "'" ^ t ^ "'" | None -> "it" in
+  let error = match tried operand_type store with Tried_result (_, _, error) -> Some error | _ -> None in
+  let explained = try_explained text error "the function" store in
   let store =
     match returning with
     | No_function ->
         raise (Type_error (info, "'?' returns from the function it is in, and this is outside every function"))
-    | Inferring -> check_return (Some returned) Inferring info store
+    | Inferring ->
+        check_return
+          ~from:(From_try { try_operand = text; try_error = error; try_value = value })
+          (Some returned) Inferring info store
     | Declared declared -> (
         match unify declared returned store with
         | Some answer -> answer
@@ -5290,28 +5531,50 @@ and check_try info operand sym env store =
               match (tried operand_type store, tried declared store) with
               | Tried_result _, Tried_option _ ->
                   Printf.sprintf
-                    "'?' on a Result returns its Error from the function, but this \
-                     function returns %s, which has no room for an error. Keep only \
-                     the value with result.ok(r)?, or make the function return a Result"
-                    (shown declared store)
+                    "%s, but this function returns %s, which has no room for an \
+                     error. Keep only the value with result.ok(%s)?, or make the \
+                     function return a Result"
+                    explained (shown declared store) (Option.value text ~default:"r")
               | Tried_option _, Tried_result _ ->
                   Printf.sprintf
-                    "'?' on an Option returns None from the function, but this \
-                     function returns %s. Give the missing value an error first: \
-                     result.ok_or(o, problem)?"
-                    (shown declared store)
-              | Tried_result (_, _, mine), Tried_result (_, _, theirs) ->
+                    "%s, but this function returns %s, which holds an error where \
+                     there is no value, not None. Give the missing value an error \
+                     first: result.ok_or(%s, problem)?"
+                    explained (shown declared store) (Option.value text ~default:"o")
+              | Tried_result _, Tried_result (_, _, theirs) ->
                   Printf.sprintf
-                    "'?' returns this Result's Error from the function, and its \
-                     error is %s, but this function returns %s, whose error is %s. \
-                     Convert it first: result.map_error(f, r)?"
-                    (shown mine store) (shown declared store) (shown theirs store)
+                    "%s, but this function returns %s, whose error is %s. Convert \
+                     the error first: result.map_error(f, %s)?"
+                    explained (shown declared store) (shown theirs store)
+                    (Option.value text ~default:"r")
+              | _ when is_unit (zonk declared store) ->
+                  let wrapped =
+                    match error with
+                    | None -> Printf.sprintf "Option(%s)" (shown value store)
+                    | Some error -> Printf.sprintf "Result(%s, %s)" (shown value store) (shown error store)
+                  in
+                  Printf.sprintf
+                    "%s, but this function returns (), nothing -- as a method \
+                     does where no result type is written. To return what '?' may \
+                     return, write the \
+                     result type, as in '-> %s', and make its value %s(...). Or give \
+                     %s a default in place of '?': %s ?? %s"
+                    explained wrapped (if error = None then "Some" else "Ok") quoted
+                    (Option.value text ~default:"e") (default_example value store)
               | _ ->
+                  let wrapped =
+                    match error with
+                    | None -> Printf.sprintf "Option(%s)" (shown declared store)
+                    | Some error -> Printf.sprintf "Result(%s, %s)" (shown declared store) (shown error store)
+                  in
                   Printf.sprintf
-                    "'?' returns %s from the function where there is no value, but \
-                     this function returns %s; '?' is for a function that returns an \
-                     Option or a Result"
-                    what (shown declared store)
+                    "%s, but this function returns %s, which is neither an Option \
+                     nor a Result. To keep returning %s, give %s a default in place of \
+                     '?': %s ?? %s. Or make the function return %s, and wrap the \
+                     value it gives in %s(...)"
+                    explained (shown declared store) (shown declared store) quoted
+                    (Option.value text ~default:"e") (default_example value store)
+                    wrapped (if error = None then "Some" else "Ok")
             in
             raise (Type_error (info, message)))
   in
@@ -5329,15 +5592,23 @@ and check_coalesce info left right env store =
         raise
           (Type_error
              ( expr_info left,
-               "'??' takes an Option or a Result apart, and nothing here says \
-                which this is; annotate it" ))
+               Printf.sprintf
+                 "'??' takes the value out of an Option or a Result, and nothing \
+                  here says which %s is. Write its type where it is bound, as in \
+                  '%s: Option(Int)' or '%s: Result(Int, String)'"
+                 (match quoted_code left with Some t -> "'" ^ t ^ "'" | None -> "this")
+                 (match left with EVar (_, name, _) -> name | _ -> "x")
+                 (match left with EVar (_, name, _) -> name | _ -> "x") ))
     | Tried_other ->
         raise
           (Type_error
              ( expr_info left,
                Printf.sprintf
-                 "'??' gives an Option's or a Result's value, or the default after \
-                  it, and this is %s" (shown left_type store) ))
+                 "'??' gives the value inside an Option or a Result, or the \
+                  default after it where there is none; but %s is %s, which is \
+                  neither, so it needs no default. Write it without '??'"
+                 (match quoted_code left with Some t -> "'" ^ t ^ "'" | None -> "this")
+                 (shown left_type store) ))
   in
   let right_type, store = check_expr right env store in
   let store =
@@ -5348,9 +5619,12 @@ and check_coalesce info left right env store =
           (Type_error
              ( expr_info right,
                Printf.sprintf
-                 "the default after '??' stands in for the value, which is %s, but \
-                  this is %s"
-                 (shown value store) (shown right_type store) ))
+                 "the default after '??' is used where %s holds no value, so it \
+                  must have the value's type, %s; but %s is %s"
+                 (match quoted_code left with Some t -> "'" ^ t ^ "'" | None -> "what is before it")
+                 (shown value store)
+                 (match quoted_code right with Some t -> "'" ^ t ^ "'" | None -> "this")
+                 (shown right_type store) ))
   in
   ignore info;
   (zonk value store, store)
@@ -7782,7 +8056,7 @@ and body_result node env store =
         let body = def_body node in
         let last = List.nth body (List.length body - 1) in
         collected
-        @ [ { given_info = stmt_info last; given_type = supplied; given_bare = false } ]
+        @ [ { given_info = stmt_info last; given_type = supplied; given_from = From_tail (tail_text last) } ]
   in
   let restored = with_frame ended { returns = store.frame.returns } in
   if collected = [] then (None, restored)
@@ -7957,10 +8231,11 @@ and check_function node env store =
             (Type_error
                ( stmt_info last,
                  Printf.sprintf
-                   "'%s' returns %s, but its body ends in a value of type %s%s"
+                   "'%s' returns %s, but its body ends in a value of type %s%s%s"
                    (def_name node) (shown result_type store)
                    (shown (Option.get supplied) store)
-                   (list_subtype_hint store result_type (Option.get supplied)) )))
+                   (list_subtype_hint store result_type (Option.get supplied))
+                   (wrap_hint result_type (Option.get supplied) (tail_text last) store) )))
 
 (** A parameter's declared type, recorded under its symbol. The type is
     passed in rather than read off the node, since a `def` with a

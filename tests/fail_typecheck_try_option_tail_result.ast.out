@@ -1,0 +1,9 @@
+'tests/fail_typecheck_try_option_tail_result.pyk' 12:4-12:11 Type
+  error: 'both' has to return one type, and it would return two: the
+  '?' in 'int_option(s)?' on line 11 takes the value out of an Option,
+  and where there is none it returns None from 'both' at once, so
+  'both' returns an Option. But the value 'both' ends in, 'half(n)',
+  has type Result(Int, String). An Option and a Result cannot be
+  mixed. To return an Option, keep only the Result's value:
+  result.ok(half(n)). To return a Result, give the missing value an
+  error: result.ok_or(int_option(s), problem)?

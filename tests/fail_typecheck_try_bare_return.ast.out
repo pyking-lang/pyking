@@ -1,0 +1,7 @@
+'tests/fail_typecheck_try_bare_return.pyk' 10:8-10:14 Type error:
+  'positive' has to return one type, and it would return two: the '?'
+  in 'int_option(s)?' on line 8 takes the value out of an Option, and
+  where there is none it returns None from 'positive' at once, so
+  'positive' returns an Option. But the 'return' on line 10 has
+  nothing after it, so it gives (). To return no value from there,
+  write 'return None'

@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_return_before.pyk' 10:4-10:18 Type error:
+  'double' has to return one type, and it would return two: the '?' in
+  'int_option(s)?' on line 10 takes the value out of an Option, and
+  where there is none it returns None from 'double' at once, so
+  'double' returns an Option. But the 'return 0' on line 9 gives Int.
+  To return the value as an Option, wrap it: return Some(0). To make
+  'double' return Int instead, give a default in place of '?':
+  int_option(s) ?? 0

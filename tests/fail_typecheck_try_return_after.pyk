@@ -1,0 +1,11 @@
+# The value a '?' took out is returned unwrapped by a 'return': the
+# message offers 'return Some(n + 1)'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def next_number(s):
+    n = int_option(s)?
+    return n + 1
+
+print(next_number("12"))

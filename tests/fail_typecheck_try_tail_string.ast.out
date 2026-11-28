@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_tail_string.pyk' 9:4-9:25 Type error:
+  'label' has to return one type, and it would return two: the '?' in
+  'int_option(s)?' on line 8 takes the value out of an Option, and
+  where there is none it returns None from 'label' at once, so 'label'
+  returns an Option. But the value 'label' ends in, '"number " +
+  string(n)', has type String. To return the value as an Option, wrap
+  it: Some("number " + string(n)). To make 'label' return String
+  instead, give a default in place of '?': int_option(s) ?? 0

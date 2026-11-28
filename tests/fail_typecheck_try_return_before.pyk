@@ -1,0 +1,12 @@
+# A 'return' giving an Int comes before the '?' that makes the function
+# return an Option: the message blames the '?' and names that 'return'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def double(s):
+    if s == "":
+        return 0
+    int_option(s)? * 2
+
+print(double("12"))

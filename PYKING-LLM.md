@@ -280,8 +280,10 @@ print(pop(stack), len(stack), stack)
 - `e?` inside a function: the value of `Some(v)`/`Ok(v)`, or the
   function returns the `None`/`Error(e)` at once. The function must
   return an Option (for an Option) or a Result with the same error type
-  (for a Result). Not at the top level, and not inside a lambda or a
-  comprehension. `a ?? b` is the value, or `b` where there is none.
+  (for a Result). So the function's other results are wrapped too: it
+  ends in `Some(x + 1)` or `Ok(x + 1)`, never the bare `x + 1`. Not at
+  the top level, and not inside a lambda or a comprehension. `a ?? b`
+  is the value, or `b` where there is none.
 
 ```pyking
 datatype Shape:

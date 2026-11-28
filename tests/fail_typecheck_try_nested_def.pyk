@@ -1,0 +1,12 @@
+# A '?' returns from the innermost function it is in: here 'inner',
+# which the message names.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def outer(s: String) -> Int:
+    def inner(t):
+        int_option(t)? + 1
+    inner(s) ?? 0
+
+print(outer("4"))

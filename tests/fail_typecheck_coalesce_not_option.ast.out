@@ -1,3 +1,4 @@
 'tests/fail_typecheck_coalesce_not_option.pyk' 7:6-7:7 Type error:
-  '??' gives an Option's or a Result's value, or the default after it,
-  and this is Int
+  '??' gives the value inside an Option or a Result, or the default
+  after it where there is none; but '3' is Int, which is neither, so
+  it needs no default. Write it without '??'

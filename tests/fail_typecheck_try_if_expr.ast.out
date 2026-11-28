@@ -1,0 +1,9 @@
+'tests/fail_typecheck_try_if_expr.pyk' 8:4-8:42 Type error: 'pick' has
+  to return one type, and it would return two: the '?' in
+  'int_option(s)?' on line 8 takes the value out of an Option, and
+  where there is none it returns None from 'pick' at once, so 'pick'
+  returns an Option. But the value 'pick' ends in, 'if fallback then 0
+  else int_option(s)?', has type Int. To return the value as an
+  Option, wrap it: Some(if fallback then 0 else int_option(s)?). To
+  make 'pick' return Int instead, give a default in place of '?':
+  int_option(s) ?? 0

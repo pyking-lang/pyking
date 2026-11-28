@@ -1,0 +1,7 @@
+'tests/fail_typecheck_try_declared_int.pyk' 8:4-8:18 Type error: the
+  '?' in 'int_option(x)?' takes the value out of an Option, and where
+  there is none it returns None from the function at once, but this
+  function returns Int, which is neither an Option nor a Result. To
+  keep returning Int, give 'int_option(x)' a default in place of '?':
+  int_option(x) ?? 0. Or make the function return Option(Int), and
+  wrap the value it gives in Some(...)

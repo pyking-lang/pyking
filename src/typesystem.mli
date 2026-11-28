@@ -99,9 +99,20 @@ and argument =
           own parameters to the name and then these *)
 
 (** One `return` in the body being inferred, or the value its body ends
-    in: where it is written, what it gives, and whether it is a `return`
-    with nothing after it. *)
-type given = { given_info : info; given_type : typ; given_bare : bool }
+    in: where it is written, what it gives, and what gave it -- which is
+    what an error naming two paths that disagree says of each. *)
+type given = { given_info : info; given_type : typ; given_from : given_from }
+
+(** What a path out of a body is: a `return` with a value (its text, where
+    it is short enough to quote), one with nothing after it, the value
+    the body ends in, or a `?` returning the `None` or the `Error` of the
+    operand quoted (`try_error` is the Result's error type, None for an
+    Option). *)
+and given_from =
+  | From_return of string option
+  | From_bare_return
+  | From_tail of string option
+  | From_try of { try_operand : string option; try_error : typ option; try_value : typ }
 
 (** What the current inference has gathered: the `return`s the body
     being worked out has shown so far. *)

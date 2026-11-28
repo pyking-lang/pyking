@@ -1,0 +1,10 @@
+# A function declared to return an Option, whose body ends in the
+# plain value: the message shows it wrapped in Some(...).
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def foo(x: String) -> Option(Int):
+    int_option(x)? + 100
+
+print(foo("12"))

@@ -1,0 +1,7 @@
+'tests/fail_typecheck_option_plus_inside_some.pyk' 8:9-8:26 Type
+  error: `+` cannot be applied to Option(Int) and Int; it accepts Int
+  + Int or Float + Float or String + String or two lists of one type.
+  The Int is inside an Option, which may hold None instead; take the
+  value out first: with '?', which returns None from the function
+  where there is no value, with '??' and a default, as in 'x ?? d', or
+  with 'match'

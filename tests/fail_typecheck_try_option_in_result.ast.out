@@ -1,4 +1,6 @@
 'tests/fail_typecheck_try_option_in_result.pyk' 12:7-12:16 Type error:
-  '?' on an Option returns None from the function, but this function
-  returns Result(Int, String). Give the missing value an error first:
-  result.ok_or(o, problem)?
+  the '?' in 'find(xs)?' takes the value out of an Option, and where
+  there is none it returns None from the function at once, but this
+  function returns Result(Int, String), which holds an error where
+  there is no value, not None. Give the missing value an error first:
+  result.ok_or(find(xs), problem)?

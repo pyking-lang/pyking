@@ -1,0 +1,11 @@
+# '?' on an Option makes the function return an Option, so the value
+# its body ends in has to be one too: the message says what '?' does,
+# names both paths, and offers Some(...) and '??'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def foo(x):
+    int_option(x)? + 100
+
+print(foo("12"))

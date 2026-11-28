@@ -1,0 +1,11 @@
+# The value a function ends in has a type unlike the one '?' took out;
+# the message still names both paths and wraps the value in Some(...).
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def label(s: String):
+    n = int_option(s)?
+    "number " + string(n)
+
+print(label("12"))

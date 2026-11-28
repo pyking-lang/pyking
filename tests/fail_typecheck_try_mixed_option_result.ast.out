@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_mixed_option_result.pyk' 13:8-13:16 Type
+  error: 'mixed' has to return one type, and it would return two: the
+  '?' in 'int_option(s)?' on line 12 is on an Option, so where there
+  is no value it returns None, and the '?' in 'half(n)?' on line 13 is
+  on a Result, so it returns an Error. A function returns an Option or
+  a Result, never both. To return an Option, keep only the Result's
+  value: result.ok(half(n))?. To return a Result, give the missing
+  value an error: result.ok_or(int_option(s), problem)?

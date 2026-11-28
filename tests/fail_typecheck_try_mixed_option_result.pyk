@@ -1,0 +1,16 @@
+# One '?' on an Option and one on a Result: the function would return
+# both None and an Error, and the message names result.ok and
+# result.ok_or.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd")
+
+def mixed(s):
+    n = int_option(s)?
+    m = half(n)?
+    Some(m)
+
+print(mixed("8"))

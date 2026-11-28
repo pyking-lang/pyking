@@ -1,0 +1,11 @@
+# An Option is used as the number it may hold: the message says the
+# value is inside it and names '?', '??' and 'match'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def double(s: String) -> Int:
+    n = int_option(s)
+    n * 2
+
+print(double("1"))

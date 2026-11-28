@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_tail_unwrapped.pyk' 9:4-9:24 Type error:
+  'foo' has to return one type, and it would return two: the '?' in
+  'int_option(x)?' on line 9 takes the value out of an Option, and
+  where there is none it returns None from 'foo' at once, so 'foo'
+  returns an Option. But the value 'foo' ends in, 'int_option(x)? +
+  100', has type Int. To return the value as an Option, wrap it:
+  Some(int_option(x)? + 100). To make 'foo' return Int instead, give a
+  default in place of '?': int_option(x) ?? 0

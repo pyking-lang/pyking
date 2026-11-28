@@ -1,0 +1,6 @@
+'tests/fail_typecheck_try_mixed_errors.pyk' 15:8-15:16 Type error:
+  'both' has to return one type, and it would return two: the '?' in
+  'half(n)?' on line 14 returns errors of type String from it, and the
+  '?' in 'code(a)?' on line 15 errors of type Int. Each '?' on a
+  Result returns its Error from the function, so their errors must be
+  of one type. Convert one first, as in result.map_error(f, code(a))?

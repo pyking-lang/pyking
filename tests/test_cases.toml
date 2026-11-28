@@ -2512,6 +2512,63 @@ file = "fail_typecheck_try_plain_result.pyk"
 file = "fail_typecheck_try_unsettled.pyk"
 
 [[cases]]
+file = "fail_typecheck_try_tail_unwrapped.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_return_before.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_return_after.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_result_tail.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_bare_return.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_loop_tail.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_if_expr.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_nested_def.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_tail_string.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_mixed_option_result.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_mixed_errors.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_option_tail_result.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_result_return_option.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_declared_int.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_declared_unwrapped_tail.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_declared_unwrapped_return.pyk"
+
+[[cases]]
+file = "fail_typecheck_objects_try_method_no_result.pyk"
+
+[[cases]]
+file = "fail_typecheck_option_arithmetic.pyk"
+
+[[cases]]
+file = "fail_typecheck_option_plus_inside_some.pyk"
+
+[[cases]]
 file = "fail_typecheck_coalesce_default.pyk"
 
 [[cases]]

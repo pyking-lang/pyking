@@ -1,5 +1,6 @@
 'tests/fail_typecheck_try_result_in_option.pyk' 10:9-10:18 Type error:
-  '?' on a Result returns its Error from the function, but this
-  function returns Option(Int), which has no room for an error. Keep
-  only the value with result.ok(r)?, or make the function return a
-  Result
+  the '?' in 'parse(s)?' takes the value out of a Result, and where it
+  is an Error it returns that Error, of type String, from the function
+  at once, but this function returns Option(Int), which has no room
+  for an error. Keep only the value with result.ok(parse(s))?, or make
+  the function return a Result

@@ -1,0 +1,13 @@
+# A '?' inside a loop returns from the function, so the value the
+# function ends in after the loop must be an Option too.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def total(xs: [String]):
+    sum = 0
+    for x in xs:
+        sum = sum + int_option(x)?
+    sum
+
+print(total(["1", "2"]))

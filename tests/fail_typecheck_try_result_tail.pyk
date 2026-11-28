@@ -1,0 +1,14 @@
+# '?' on a Result makes the function return a Result with its error
+# type; a body ending in the plain value is refused, and Ok(...) offered.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd")
+
+def quarter(n):
+    h = half(n)?
+    half(h)?
+
+print(quarter(8))

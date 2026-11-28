@@ -1,0 +1,10 @@
+# A function declared to return an Int has nothing to return where '?'
+# finds no value: the message offers '??' and Option(Int).
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def foo(x: String) -> Int:
+    int_option(x)? + 100
+
+print(foo("12"))

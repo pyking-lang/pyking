@@ -4330,6 +4330,13 @@ The rules:
   `result.map_error(f, r)?` converts one error type into another. A
   function whose result is not written gets it from the `?`: Rust's
   rules, with Option and Result never mixed.
+- **Every other way out of that function gives the same Option or
+  Result.** Once a `?` makes a function return an Option, the value its
+  body ends in and each `return` give one too: `Some(n + 1)`, not
+  `n + 1`. The message that refuses the bare value says what the `?`
+  returns, names the path that gives something else, and offers both
+  ways out -- wrap that value, or give a default with `??` in place of
+  the `?`.
 - **`?` is refused outside every function**, at a program's top level,
   where there is nothing to return from; `??` and `match` are what is
   written there. Both operators are refused inside a lambda, a
@@ -4349,6 +4356,15 @@ The rules:
 - **What `e` is must be known where `?` is checked**: an unannotated
   parameter used only with `?` is refused with a request to annotate
   it.
+
+A body ending in the bare value, after a `?` on an Option, is refused:
+
+```pyking error
+def plus_100(s: String):
+    int_option(s)? + 100      # has to be Some(int_option(s)? + 100)
+
+print(plus_100("12"))
+```
 
 Both are written in every mode, and mean the same on every target: the
 checker types them, and `src/lower_try.ml` makes each a value-form

@@ -1,4 +1,7 @@
-'tests/fail_typecheck_try_plain_result.pyk' 10:4-10:13 Type error: '?'
-  returns its Error from the function where there is no value, but
-  this function returns Int; '?' is for a function that returns an
-  Option or a Result
+'tests/fail_typecheck_try_plain_result.pyk' 10:4-10:13 Type error: the
+  '?' in 'parse(s)?' takes the value out of a Result, and where it is
+  an Error it returns that Error, of type String, from the function at
+  once, but this function returns Int, which is neither an Option nor
+  a Result. To keep returning Int, give 'parse(s)' a default in place
+  of '?': parse(s) ?? 0. Or make the function return Result(Int,
+  String), and wrap the value it gives in Ok(...)

@@ -945,7 +945,19 @@ OCaml-style near the top of the file):
   `one_type` is the single type every way out of a body gives, unifying
   them one by one so a base case returning `[]` settles against a branch
   returning `[Int]`, and refusing two that cannot be one type at the
-  later one; `agree` is that rule for two branches; `accepts` decides
+  later one. Each way out is a `given`, which records what made it
+  (`given_from`: a `return` with its text, a bare `return`, the value
+  the body ends in, or a `?` with its operand and error type), so the
+  refusal names the later path together with the first earlier one it
+  disagrees with, each by its own code. Where one is a `?`
+  (`try_paths_message`), the message says what the `?` does and so what
+  it makes the function return, what the other path gives, and the
+  fixes: wrap that value in `Some`/`Ok`, use `??` with a default, or
+  convert with `result.ok`, `result.ok_or` or `result.map_error`.
+  `try_explained` is the half every `?` message shares, including
+  `check_try`'s for a declared result type; `wrap_hint` adds the
+  wrapped value to a `return` or a body's last value that is missing
+  its `Some(...)` or `Ok(...)`. `agree` is that rule for two branches; `accepts` decides
   nothing and is for the two places nothing may be solved — a written
   annotation, and `verified`'s re-check — being `same_type` plus the use
   of a scheme at an instance of itself (`instance_for`); and `satisfies`

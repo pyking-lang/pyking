@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_result_tail.pyk' 12:4-12:12 Type error:
+  'quarter' has to return one type, and it would return two: the '?'
+  in 'half(n)?' on line 11 takes the value out of a Result, and where
+  it is an Error it returns that Error, of type String, from 'quarter'
+  at once, so 'quarter' returns a Result. But the value 'quarter' ends
+  in, 'half(h)?', has type Int. To return the value as a Result, wrap
+  it: Ok(half(h)?). To make 'quarter' return Int instead, give a
+  default in place of '?': half(n) ?? 0

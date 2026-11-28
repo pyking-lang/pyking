@@ -1,2 +1,4 @@
 'tests/fail_typecheck_try_not_option.pyk' 7:9-7:10 Type error: '?'
-  takes an Option or a Result apart, and this is Int
+  takes the value out of an Option or a Result, and returns from the
+  function where there is none; but 'n' is Int, which is neither, so
+  there is nothing to take out. Write it without '?'

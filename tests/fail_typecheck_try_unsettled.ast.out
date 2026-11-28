@@ -1,3 +1,4 @@
 'tests/fail_typecheck_try_unsettled.pyk' 8:9-8:10 Type error: '?'
-  takes an Option or a Result apart, and nothing here says which this
-  is; annotate it
+  takes the value out of an Option or a Result, and nothing here says
+  which 'o' is. Write its type where it is bound, as in 'o:
+  Option(Int)' or 'o: Result(Int, String)'

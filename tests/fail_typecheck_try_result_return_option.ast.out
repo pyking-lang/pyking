@@ -1,0 +1,10 @@
+'tests/fail_typecheck_try_result_return_option.pyk' 13:4-13:16 Type
+  error: 'first_half' has to return one type, and it would return two:
+  the '?' in 'half(xs[0])?' on line 13 takes the value out of a
+  Result, and where it is an Error it returns that Error, of type
+  String, from 'first_half' at once, so 'first_half' returns a Result.
+  But the 'return int_option("x")' on line 12 gives Option(Int). An
+  Option and a Result cannot be mixed. To return a Result, give the
+  missing value an error: return result.ok_or(int_option("x"),
+  problem). To return an Option, keep only the Result's value:
+  result.ok(half(xs[0]))?

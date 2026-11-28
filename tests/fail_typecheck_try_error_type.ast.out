@@ -1,4 +1,5 @@
-'tests/fail_typecheck_try_error_type.pyk' 12:7-12:16 Type error: '?'
-  returns this Result's Error from the function, and its error is
-  String, but this function returns Result(Int, Problem), whose error
-  is Problem. Convert it first: result.map_error(f, r)?
+'tests/fail_typecheck_try_error_type.pyk' 12:7-12:16 Type error: the
+  '?' in 'parse(s)?' takes the value out of a Result, and where it is
+  an Error it returns that Error, of type String, from the function at
+  once, but this function returns Result(Int, Problem), whose error is
+  Problem. Convert the error first: result.map_error(f, parse(s))?

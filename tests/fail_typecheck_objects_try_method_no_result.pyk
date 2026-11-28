@@ -1,0 +1,13 @@
+# A method with no result type written returns (), so a '?' in it has
+# nothing to return: the message asks for '-> Option(Int)'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+use objects
+
+class Reader(text: String):
+    def number(self):
+        int_option(self.text)? * 10
+
+print(Reader("4").number())

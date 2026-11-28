@@ -1,0 +1,8 @@
+'tests/fail_typecheck_try_nested_def.pyk' 9:8-9:26 Type error: 'inner'
+  has to return one type, and it would return two: the '?' in
+  'int_option(t)?' on line 9 takes the value out of an Option, and
+  where there is none it returns None from 'inner' at once, so 'inner'
+  returns an Option. But the value 'inner' ends in, 'int_option(t)? +
+  1', has type Int. To return the value as an Option, wrap it:
+  Some(int_option(t)? + 1). To make 'inner' return Int instead, give a
+  default in place of '?': int_option(t) ?? 0

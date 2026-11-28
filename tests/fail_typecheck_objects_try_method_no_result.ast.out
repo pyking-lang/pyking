@@ -1,0 +1,8 @@
+'tests/fail_typecheck_objects_try_method_no_result.pyk' 11:8-11:30
+  Type error: the '?' in 'int_option(self.text)?' takes the value out
+  of an Option, and where there is none it returns None from the
+  function at once, but this function returns (), nothing -- as a
+  method does where no result type is written. To return what '?' may
+  return, write the result type, as in '-> Option(Int)', and make its
+  value Some(...). Or give 'int_option(self.text)' a default in place
+  of '?': int_option(self.text) ?? 0

@@ -1,0 +1,13 @@
+# A 'return' with nothing after it gives (), where a '?' has made the
+# function return an Option: the message offers 'return None'.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def positive(s):
+    n = int_option(s)?
+    if n < 0:
+        return
+    Some(n)
+
+print(positive("12"))
