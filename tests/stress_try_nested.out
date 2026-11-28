@@ -1,0 +1,10 @@
+Some("outer 51") None None Some("outer 10") Some("outer 92") None
+([1001, 1002, 1003, 1000], 2)
+Some([3, 6, 9]) None Some(30) None None
+Ok([32, 16, 8]) Ok([32, 16, 8, 4, 2, 1]) Error("odd: 1") Error("odd: 3")
+Ok(7) Ok(-3) Error("ran out of tokens") Error("not a number: two") Error("left over: [\"2\"]")
+Ok(-4) Error("left over: [\"neg\", \"neg\", \"7\"]")
+Some(2) None None
+Some(1) Some(-1) None
+Some((1, "a")) None Some([1, 3, 4]) None
+found 9 and went on negative found 0 and went on

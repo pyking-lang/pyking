@@ -1377,11 +1377,19 @@ let rec expr ctx st scope e =
               in
               parts st inner 0 targets types
         in
-        ( atom (Printf.sprintf "%s.<%s, %s>let(%s, %s -> %s)" runtime_class (jt ctx ~boxed:true t) result text jname r.text),
+        (* The generic `let` answers its result boxed, which an `==` on
+           a Float or an Int must unbox to compare values, not
+           references: so the result says so. *)
+        ( atom ~boxed:true
+            (Printf.sprintf "%s.<%s, %s>let(%s, %s -> %s)" runtime_class (jt ctx ~boxed:true t) result text jname r.text),
           st )
       in
       bound st scope target v.text (type_of ctx scope value) (fun st inner -> expr ctx st inner body)
   | EListComp (_, element, clauses, _) -> comprehension ctx st scope e element clauses
+  | ETry (i, _, _) | ECoalesce (i, _, _, _) ->
+      (* lower_try.ml makes both a `match` before elaborate.ml, so no
+         backend is ever given one. *)
+      raise (Invalid_argument (Printf.sprintf "%s:%d:%d: '?' or '??' reached %s" i.file i.row1 i.col1 "the Java backend"))
 
 and exprs ctx st scope es =
   List.fold_left

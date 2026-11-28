@@ -1,0 +1,7 @@
+# int_option reads what int reads: an Int, a Float, a String, a Char or a
+# Bool. A list is none of them.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+print(int_option([1, 2]))

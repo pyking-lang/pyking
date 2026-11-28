@@ -1,0 +1,78 @@
+# A `return` inside a branch of a value-form `if` or `match` leaves the
+# function; it is not the branch's value. Every target must agree: the
+# OCaml backend once took `return -1` below as the value of `x`. A
+# branch may also end in a `return`, and then gives the binding nothing.
+
+def through_if(c: Bool, n: Int) -> Int:
+    x = if c:
+        if n < 0:
+            return -1
+        n * 2
+    else:
+        0
+    x + 1
+
+def through_match(n: Int) -> String:
+    label = match n:
+        case 0:
+            "zero"
+        case _:
+            if n > 100:
+                return "too big"
+            "some"
+    label + "!"
+
+def through_loop(xs: [Int]) -> Int:
+    total = loop sum = 0 for x in xs:
+        if x == 13:
+            return -13
+        sum + x
+    total * 10
+
+def nested(a: Bool, b: Bool) -> String:
+    outer = if a:
+        inner = if b:
+            if a:
+                return "left early"
+            "unreached"
+        else:
+            "inner"
+        inner + " then outer"
+    else:
+        "not a"
+    outer + "."
+
+def word_for(n: Int) -> String:
+    word = match n:
+        case 0: "zero"
+        case 1: "one"
+        case _: return "many"
+    word + "?"
+
+def doubled_head(xs: [Int]) -> Int:
+    head = match xs:
+        case [x, ..rest]: x
+        case []: return 0
+    head * 2
+
+def plus_one(c: Bool) -> Int:
+    v = if c:
+        5
+    else:
+        return 0
+    v + 1
+
+def first_found(c: Bool) -> String:
+    found = if c:
+        return "returned"
+    else:
+        return "also returned"
+    found + " (never)"
+
+print(through_if(true, 3), through_if(true, -3), through_if(false, 3))
+print(through_match(0), through_match(5), through_match(500))
+print(through_loop([1, 2, 3]), through_loop([1, 13, 3]))
+print(nested(true, true), nested(true, false), nested(false, true))
+print(word_for(0), word_for(1), word_for(7))
+print(doubled_head([4, 5]), doubled_head([]))
+print(plus_one(true), plus_one(false), first_found(true), first_found(false))

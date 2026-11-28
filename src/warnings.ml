@@ -459,6 +459,10 @@ let rec expr w here e =
       List.iter go (arg_exprs args)
   | ESuper (_, _, _, args, _) -> List.iter go (arg_exprs args)
   | EUpcast (_, e, _, _) -> go e
+  | ETry (_, e, _) -> go e
+  | ECoalesce (_, l, r, _) ->
+      go l;
+      go r
 
 (** A nested block, in a scope of its own. *)
 and block w here stmts = ignore (statements w { here with block = fresh w } stmts)

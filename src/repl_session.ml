@@ -540,14 +540,35 @@ let submit session stmts report source =
          later entry may name it, while the machine's holds the plain
          name the rewrite gave it (docs/implicits.md). *)
       let high = max session.high (Analyses.highest_sym seen) in
-      let running, _ = Elaborate.program ~start:high qmap tmap entry in
+      (* `?`, `??` and a conversion given a default become a statement
+         or two before the one holding them (lower_try.ml): lowered one
+         statement at a time first, so each statement typed at the
+         prompt is the group of statements it ran as, whose last is the
+         one that answers. Elaborating the entry after that lowers
+         nothing more. *)
+      let groups, tmap, _ =
+        List.fold_left
+          (fun (groups, tmap, start) stmt ->
+            let group, tmap = Lower_try.program ~start qmap tmap [ stmt ] in
+            (groups @ [ group ], tmap, max start (Analyses.highest_sym group)))
+          ([], tmap, high) entry
+      in
+      let running, _ = Elaborate.program ~start:high qmap tmap (List.concat groups) in
       let running = Analyses.symbolize ~start:high running in
       let high = max high (Analyses.highest_sym running) in
+      let rec regroup sizes running =
+        match sizes with
+        | [] -> []
+        | size :: sizes ->
+            List.filteri (fun i _ -> i < size) running
+            :: regroup sizes (List.filteri (fun i _ -> i >= size) running)
+      in
       let checked =
         List.map2
-          (fun (_, supplied, types, store) stmt ->
-            (stmt, supplied, types, store))
-          checked running
+          (fun (_, supplied, types, store) group ->
+            (group, supplied, types, store))
+          checked
+          (regroup (List.map List.length groups) running)
       in
       (* `seen` grows whether or not every statement runs: a symbol
          handed out once must not be handed out again. *)
@@ -557,8 +578,14 @@ let submit session stmts report source =
       let rec run session state checked =
         match checked with
         | [] -> (session, None)
-        | (stmt, supplied, types, store) :: rest -> (
-            let after = Interpreter.eval_in state stmt in
+        | (group, supplied, types, store) :: rest -> (
+            let stmt = List.nth group (List.length group - 1) in
+            let after =
+              List.fold_left
+                (fun state one ->
+                  if Interpreter.failure state <> None then state else Interpreter.eval_in state one)
+                state group
+            in
             match Interpreter.failure after with
             | Some error ->
                 (* An error in a library's own code is reported where the

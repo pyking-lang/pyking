@@ -370,9 +370,11 @@ Pyking has no null and no exceptions to catch. A value that may be
 missing is an `Option`: `Some(v)` or `None`. A computation that
 may fail gives a `Result`: `Ok(v)` or `Error(e)`.
 
-```pyking
-import option
+`e?` is the value inside, or returns the `None` or the `Error` from
+the function at once -- Rust's `?`. `a ?? b` is the value, or `b` where
+there is none.
 
+```pyking
 def find_age(name: String, people: [(String, Int)]) -> Option(Int):
     match people:
         case []: None
@@ -381,13 +383,24 @@ def find_age(name: String, people: [(String, Int)]) -> Option(Int):
 def safe_div(a: Int, b: Int) -> Result(Int, String):
     if b == 0 then Error("division by zero") else Ok(a / b)
 
+def average_age(total: Int, count: Int) -> Result(Int, String):
+    per = safe_div(total, count)?     # an Error is returned as it is
+    Ok(per)
+
 people = [("Ada", 36), ("Bob", 41)]
 print(find_age("Bob", people), find_age("Cy", people))
-print(option.unwrap_or(find_age("Cy", people), 0))
-match safe_div(10, 0):
-    case Ok(q): print("quotient", q)
+print(find_age("Cy", people) ?? 0)
+match average_age(77, 0):
+    case Ok(q): print("average", q)
     case Error(e): print("error:", e)
 ```
+
+Functions that can fail come twice: `fs.read_text(path)` answers `""`
+where the file cannot be read, and its twin `fs.read_text_result(path)`
+a `Result` that says why. The conversions take a default, `int("x", -1)`
+is -1, and their twins `int_option`, `float_option`, `bool_option` and `char_option`
+answer an Option: `int_option("x")` is `None`. See [Error
+handling](/documentation/language/error-handling/).
 
 ### The `loop` loop
 

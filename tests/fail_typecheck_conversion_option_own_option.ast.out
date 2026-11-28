@@ -1,0 +1,4 @@
+'tests/fail_typecheck_conversion_option_own_option.pyk' 11:6-11:21
+  Type error: 'int_option' answers an Option, but 'Some' and 'None'
+  here are not an Option's: this module declares its own; write
+  'int(x, default)', which answers a default instead

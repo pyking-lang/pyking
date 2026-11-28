@@ -41,6 +41,68 @@ excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-
 file = "else_if.pyk"
 
 [[cases]]
+file = "conversion_defaults.pyk"
+
+[[cases]]
+file = "conversion_option.pyk"
+libs = ["option", "result"]
+
+[[cases]]
+file = "coalesce_operator.pyk"
+libs = ["option", "result"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "try_callees.pyk"
+libs = ["option", "result", "text", "math"]
+
+[[cases]]
+file = "try_statements.pyk"
+libs = ["option", "result"]
+
+[[cases]]
+file = "stress_try_nested.pyk"
+libs = ["option", "result", "prelude"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "stress_config.pyk"
+libs = ["option", "result", "text", "map"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "stress_coalesce.pyk"
+libs = ["option", "result"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "stress_conversions.pyk"
+libs = ["option", "result", "prelude", "list", "text"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "stress_try_objects.pyk"
+libs = ["option", "result", "prelude"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "stress_fs_pipeline.pyk"
+libs = ["option", "result", "fs", "text"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "try_operator.pyk"
+libs = ["option", "result"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "let_equality.pyk"
+
+[[cases]]
+file = "return_in_value_branch.pyk"
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
 file = "else_if_nested.pyk"
 
 [[cases]]
@@ -1340,13 +1402,18 @@ modules = ["external_web_mod1_external.pyk"]
 
 [[cases]]
 file = "lib_fs_roundtrip.pyk"
-libs = ["fs"]
+libs = ["option", "result", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
 
 [[cases]]
 file = "lib_fs_exists.pyk"
-libs = ["fs"]
+libs = ["option", "result", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
+
+[[cases]]
+file = "lib_fs_errors.pyk"
+libs = ["option", "result", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # `sys` builds lists, which C does not compile yet, so `sys.args`
 # and `sys.env` do not reach C -- `sys.exit` does, below. `time` builds
@@ -1434,7 +1501,7 @@ excluded = { web = "a browser page has no command-line arguments", iweb = "a bro
 
 [[cases]]
 file = "lib_two_libraries.pyk"
-libs = ["sys", "fs"]
+libs = ["sys", "option", "result", "fs"]
 excluded = { web = "a browser page has no environment variables", iweb = "a browser page has no environment variables", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # The io library: standard output beside `print`, and standard input.
@@ -1460,6 +1527,11 @@ excluded = { web = "a browser page has no standard input", iweb = "a browser pag
 file = "lib_sys_exit.pyk"
 libs = ["sys"]
 exit_code = 3
+
+[[cases]]
+file = "lib_sys_exit_value.pyk"
+libs = ["sys"]
+exit_code = 4
 
 # `debug`: `print`'s twin, writing to standard error. A sibling .err file
 # holds what it wrote, and every target is compared against it.
@@ -1586,6 +1658,12 @@ file = "fail_typecheck_float_pattern.pyk"
 [[cases]]
 file = "external_float.pyk"
 modules = ["external_float_mod1_external.pyk"]
+
+[[cases]]
+file = "typecheck_try.pyk"
+libs = ["option", "result"]
+also = ["pyking_nosugar", "pyking_rerun"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "typecheck_defaults.pyk"
@@ -1839,36 +1917,36 @@ file = "fail_typecheck_str_removed.pyk"
 # form, and tests/test_tinyweb.py holds it to drawing what these do.
 [[cases]]
 file = "lib_tinyweb_sound_graphics1.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_text_basic.pyk"
-libs = ["text"]
+libs = ["option", "text"]
 
 [[cases]]
 file = "lib_text_lists.pyk"
-libs = ["text"]
+libs = ["option", "text"]
 excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "lib_tinyweb_timers.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_frames.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_input.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_style.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 # The splash screen a sound needs before the reader has clicked: shown by
@@ -1881,42 +1959,42 @@ excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks 
 # a case of its own, so C runs the rest.
 [[cases]]
 file = "lib_tinyweb_shapes.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_polygons.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "lib_tinyweb_transform.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_image.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_image_top.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_sdelay.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "sdelay waits for the page, which a web program cannot: the compiler refuses it, which tests/test_tinyweb.py checks" }
 
 [[cases]]
 file = "lib_tinyweb_widgets.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_choice.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # random: a generator written in Pyking, so a seed gives the same numbers
@@ -1932,17 +2010,17 @@ excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-
 
 [[cases]]
 file = "lib_tinyweb_splash.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_splash_off.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "typecheck_tinyweb_splash_module.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 modules = ["typecheck_tinyweb_splash_module_drums.pyk"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
@@ -2145,37 +2223,37 @@ excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-
 
 [[cases]]
 file = "lib_tinyweb_pointer.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_bitmap.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_load_bitmap.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_load_bitmap_top.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_paint.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_smooth.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "lib_tinyweb_layout.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
@@ -2233,32 +2311,32 @@ file = "struct_submodule.pyk"
 
 [[cases]]
 file = "lib_tinyweb_voices.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_beat.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "lib_tinyweb_files.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "tinyweb_drum_pad.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "tinyweb_sequencer.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
 file = "tinyweb_piano.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 [[cases]]
@@ -2275,7 +2353,7 @@ file = "string_of_call.pyk"
 
 [[cases]]
 file = "lib_tinyweb_splash_voice.pyk"
-libs = ["math", "text", "tinyweb"]
+libs = ["option", "math", "text", "tinyweb"]
 excluded = { web = "a web page draws itself, which tests/test_tinyweb.py checks in a browser" }
 
 # Steps 1 and 2 of design/steps.md: `use mutation`, the operators
@@ -2405,6 +2483,57 @@ file = "fail_typecheck_reserved_self.pyk"
 
 [[cases]]
 file = "fail_typecheck_tilde_bool.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_top_level.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_lambda.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_guard.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_not_option.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_option_in_result.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_result_in_option.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_error_type.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_plain_result.pyk"
+
+[[cases]]
+file = "fail_typecheck_try_unsettled.pyk"
+
+[[cases]]
+file = "fail_typecheck_coalesce_default.pyk"
+
+[[cases]]
+file = "fail_typecheck_coalesce_lambda.pyk"
+
+[[cases]]
+file = "fail_typecheck_coalesce_not_option.pyk"
+
+[[cases]]
+file = "fail_typecheck_conversion_default.pyk"
+
+[[cases]]
+file = "fail_typecheck_conversion_option_argument.pyk"
+
+[[cases]]
+file = "fail_typecheck_conversion_option_default.pyk"
+
+[[cases]]
+file = "fail_typecheck_conversion_option_own_option.pyk"
+
+[[cases]]
+file = "fail_typecheck_value_branch_binding.pyk"
 
 [[cases]]
 file = "fail_typecheck_use_late.pyk"

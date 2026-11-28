@@ -1,0 +1,18 @@
+# sys.exit answers whatever type is wanted where it stands, as `panic`
+# does, since it never answers: it can be the other branch of an `if`
+# giving an Int, or a `match` arm giving a String.
+
+import sys
+
+def checked(n: Int) -> Int:
+    if n >= 0 then n * 2 else sys.exit(4)
+
+def named(n: Int) -> String:
+    match n:
+        case 1: "one"
+        case 2: "two"
+        case _: sys.exit(5)
+
+print(checked(3), named(2))
+print(checked(-1))
+print("never printed")

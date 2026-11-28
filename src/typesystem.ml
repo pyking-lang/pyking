@@ -99,6 +99,9 @@ type resolution =
       (* a class's constructor call or pattern: the class's canonical
          name, `module.Name` for another module's, which elaborate.ml
          writes in place of the name as the source spelled it *)
+  | Tried of typ
+      (* a `?`: what the function it is in returns where there is no
+         value, an Option or a Result, which lower_try.ml writes *)
 
 and argument =
   | Direct of string * typ
@@ -441,6 +444,9 @@ type store = {
   upcasts : typ IntMap.t;
       (* each expression whose object is seen as a supertype where it
          stands, and that supertype: elaborate.ml wraps it in an EUpcast *)
+  trying : expected;
+      (* what the function whose statement is being checked returns: what
+         a `?` there gives back its `None` or `Error` through *)
 }
 
 (** The store a program starts checking in, holding the signature of
@@ -472,6 +478,7 @@ let empty_store sigmaps =
     classes = SMap.empty;
     current_class = None;
     upcasts = IntMap.empty;
+    trying = No_function;
   }
 
 (* The names a generalised variable is given, in order: a, b, ... z,
@@ -4109,6 +4116,31 @@ let check_annotation ?(env = SMap.empty) ?(what = ("binding", "value")) annotati
                             that type, and this one does"
                            v) )))
 
+(** What `?` and `??` were given: an Option of a value, a Result of a
+    value and an error, a type nothing has decided yet, or something
+    else. An Option or a Result is one whose constructors this module
+    reaches unqualified, since lower_try.ml writes `Some`, `Ok` and the
+    rest to take it apart. *)
+type tried =
+  | Tried_option of string * typ
+  | Tried_result of string * typ * typ
+  | Tried_unsettled
+  | Tried_other
+
+(** What a `?` or a `??` takes apart, from its operand's type.
+    typ -> store -> tried *)
+let tried type_ store =
+  match prune type_ store with
+  | TCon (_, canonical, args, _) -> (
+      let reaches c = SMap.find_opt c store.constructors = Some canonical in
+      match args with
+      | [ value ] when reaches "Some" && reaches "None" -> Tried_option (canonical, value)
+      | [ value; error ] when reaches "Ok" && reaches "Error" ->
+          Tried_result (canonical, value, error)
+      | _ -> Tried_other)
+  | t when is_meta t -> Tried_unsettled
+  | _ -> Tried_other
+
 (** The number written as a tuple's index, `a[2]` or `a[-1]`, or None
     where the index is anything else. expr -> int option *)
 let tuple_index index =
@@ -4421,6 +4453,21 @@ and sharpened rest env store =
     ?discarded:bool -> stmt -> env -> expected -> typ option -> store ->
     (typ option, env, store) *)
 and check_stmt ?(discarded = false) statement env return_type acc_type store =
+  (* What a `?` in this statement returns through is this function's
+     result -- and only while this statement is checked: a body checked
+     on the way, where a call reaches a `def` not yet worked out, has a
+     result of its own. *)
+  let outer = store.trying in
+  let supplied, env, store =
+    statement_rule ~discarded statement env return_type acc_type
+      { store with trying = return_type }
+  in
+  (supplied, env, { store with trying = outer })
+
+(** check_stmt's rules, one per kind of statement.
+    ?discarded:bool -> stmt -> env -> expected -> typ option -> store ->
+    (typ option, env, store) *)
+and statement_rule ?(discarded = false) statement env return_type acc_type store =
   match statement with
   | SLet (info, target, e, annotation, sym, _, implicit) ->
       (* The binding's symbol records what its right-hand side turned out
@@ -4846,11 +4893,14 @@ and check_stmt ?(discarded = false) statement env return_type acc_type store =
             check_not_conflated then_type else_type info;
             (both, env, else_store))
   | SReturn (info, e, _) ->
-      (* A `return` supplies the function's value explicitly, so that
-         value is what this statement supplies -- which is exactly what
-         PYKING.md's tail-position table says of it, and what lets a
-         branch that returns sit beside one that ends in an expression
-         without either being a special case. *)
+      (* A `return` supplies the function's value explicitly, and is
+         checked against the function's result type right here
+         (`check_return`). To the statement it ends it supplies nothing:
+         control never falls through it, as with `break`. That is what
+         lets a branch that returns sit beside one that ends in an
+         expression -- at the end of a body, and in a value-form
+         `x = if c: ...`, where the returned value is the function's
+         and not `x`'s. *)
       if return_type = No_function then
         raise (Type_error (info, "'return' outside a function"));
       (* A bare `return` gives `()`, and has no value of its own to blame,
@@ -4880,7 +4930,7 @@ and check_stmt ?(discarded = false) statement env return_type acc_type store =
         | _ -> None
       in
       (match wanted with
-      | Some (actual, store) -> (Some actual, env, check_return ~bare (Some actual) return_type at store)
+      | Some (actual, store) -> (None, env, check_return ~bare (Some actual) return_type at store)
       | None ->
           let actual, store = check_expr e env store in
           let store =
@@ -4889,7 +4939,7 @@ and check_stmt ?(discarded = false) statement env return_type acc_type store =
                 match coerced store (expr_sym e) declared actual with Some answer -> answer | None -> store)
             | _ -> store
           in
-          (Some actual, env, check_return ~bare (Some actual) return_type at store))
+          (None, env, check_return ~bare (Some actual) return_type at store))
   | SClass (info, c, _) -> (Some (unit_type info), env, check_class info c env store)
   | SReturnStmt (info, inner, _) ->
       (* `return if c: ...` -- the same rule, against whatever the branch
@@ -4897,7 +4947,7 @@ and check_stmt ?(discarded = false) statement env return_type acc_type store =
       if return_type = No_function then
         raise (Type_error (info, "'return' outside a function"));
       let actual, _, store = check_stmt inner env return_type acc_type store in
-      (actual, env, check_return actual return_type info store)
+      (None, env, check_return actual return_type info store)
   | SLoop (info, target, init, annotation, iterate, body, sym) ->
       (* The accumulator is what the initializer turned out to be, and
          the loop carries exactly that from turn to turn -- and is worth
@@ -5193,6 +5243,118 @@ and check_expr e env store =
   let type_, store = expr_type e env store in
   (type_, record store (expr_sym e) type_)
 
+(** `operand?`: an Option's or a Result's value. Where there is none, the
+    function returns the `None` or the `Error` -- so the function's own
+    result must be able to hold it: an Option for an Option, a Result
+    with the same error for a Result (PYKING.md, "The `?` and `??`
+    operators"). info -> expr -> int -> env -> store -> (typ, store) *)
+and check_try info operand sym env store =
+  (* Read before the operand is checked: a body worked out on the way
+     has a function of its own. *)
+  let returning = store.trying in
+  let operand_type, store = check_expr operand env store in
+  let returned, value, store =
+    match tried operand_type store with
+    | Tried_option (canonical, value) ->
+        let free, store = fresh_meta info store in
+        (TCon (info, canonical, [ free ], 0), value, store)
+    | Tried_result (canonical, value, error) ->
+        let free, store = fresh_meta info store in
+        (TCon (info, canonical, [ free; error ], 0), value, store)
+    | Tried_unsettled ->
+        raise
+          (Type_error
+             ( expr_info operand,
+               "'?' takes an Option or a Result apart, and nothing here says \
+                which this is; annotate it" ))
+    | Tried_other ->
+        raise
+          (Type_error
+             ( expr_info operand,
+               Printf.sprintf
+                 "'?' takes an Option or a Result apart, and this is %s" (shown operand_type store) ))
+  in
+  let what =
+    match tried operand_type store with Tried_option _ -> "None" | _ -> "its Error"
+  in
+  let store =
+    match returning with
+    | No_function ->
+        raise (Type_error (info, "'?' returns from the function it is in, and this is outside every function"))
+    | Inferring -> check_return (Some returned) Inferring info store
+    | Declared declared -> (
+        match unify declared returned store with
+        | Some answer -> answer
+        | None ->
+            let message =
+              match (tried operand_type store, tried declared store) with
+              | Tried_result _, Tried_option _ ->
+                  Printf.sprintf
+                    "'?' on a Result returns its Error from the function, but this \
+                     function returns %s, which has no room for an error. Keep only \
+                     the value with result.ok(r)?, or make the function return a Result"
+                    (shown declared store)
+              | Tried_option _, Tried_result _ ->
+                  Printf.sprintf
+                    "'?' on an Option returns None from the function, but this \
+                     function returns %s. Give the missing value an error first: \
+                     result.ok_or(o, problem)?"
+                    (shown declared store)
+              | Tried_result (_, _, mine), Tried_result (_, _, theirs) ->
+                  Printf.sprintf
+                    "'?' returns this Result's Error from the function, and its \
+                     error is %s, but this function returns %s, whose error is %s. \
+                     Convert it first: result.map_error(f, r)?"
+                    (shown mine store) (shown declared store) (shown theirs store)
+              | _ ->
+                  Printf.sprintf
+                    "'?' returns %s from the function where there is no value, but \
+                     this function returns %s; '?' is for a function that returns an \
+                     Option or a Result"
+                    what (shown declared store)
+            in
+            raise (Type_error (info, message)))
+  in
+  (zonk value store, record_resolution store sym (Tried returned))
+
+(** `left ?? right`: an Option's or a Result's value, or `right` where
+    there is none -- which is worked out only then, so it is of the
+    value's type. info -> expr -> expr -> env -> store -> (typ, store) *)
+and check_coalesce info left right env store =
+  let left_type, store = check_expr left env store in
+  let value =
+    match tried left_type store with
+    | Tried_option (_, value) | Tried_result (_, value, _) -> value
+    | Tried_unsettled ->
+        raise
+          (Type_error
+             ( expr_info left,
+               "'??' takes an Option or a Result apart, and nothing here says \
+                which this is; annotate it" ))
+    | Tried_other ->
+        raise
+          (Type_error
+             ( expr_info left,
+               Printf.sprintf
+                 "'??' gives an Option's or a Result's value, or the default after \
+                  it, and this is %s" (shown left_type store) ))
+  in
+  let right_type, store = check_expr right env store in
+  let store =
+    match unify value right_type store with
+    | Some answer -> answer
+    | None ->
+        raise
+          (Type_error
+             ( expr_info right,
+               Printf.sprintf
+                 "the default after '??' stands in for the value, which is %s, but \
+                  this is %s"
+                 (shown value store) (shown right_type store) ))
+  in
+  ignore info;
+  (zonk value store, store)
+
 (** The rules: what each expression is worth, without recording it.
     expr -> env -> store -> (typ, store) *)
 and expr_type e env store =
@@ -5460,6 +5622,8 @@ and expr_type e env store =
           field_type info record_type field store)
   | ESuper (info, _, name, args, sym) -> check_super info name args sym env store
   | EMethod (info, _, _, _, _) | EUpcast (info, _, _, _) -> unsupported info
+  | ETry (info, operand, sym) -> check_try info operand sym env store
+  | ECoalesce (info, left, right, _) -> check_coalesce info left right env store
   | ECall _ -> check_call e env store
   | EAdd _ | EConcat _ | ESub _ | EMul _ | EDiv _ | ELessThan _
   | ELessThanEq _ | EGreatThan _ | EGreatThanEq _ | EEq _ | EBinary _ ->
@@ -6833,6 +6997,84 @@ and check_builtin_call name call env store =
         raise
           (builtin_argument_error name (List.hd args) value "Int, String or Char");
       (t_char info, store)
+  | ("int" | "float" | "bool" | "char"), [ value; default ] ->
+      (* The same conversion, with what to answer where it has none
+         (PYKING.md, "Conversions"): of the type it answers. lower_try.ml
+         makes it the one-argument conversion and a test. *)
+      check_builtin_arity name info given;
+      let accepted, answer =
+        match name with
+        | "int" -> ([ KInt; KFloat; KString; KChar; KBool ], t_int info)
+        | "float" -> ([ KInt; KFloat; KString; KChar; KBool ], t_float info)
+        | "bool" -> ([ KInt; KFloat; KString; KChar; KBool ], t_bool info)
+        | _ -> ([ KInt; KString; KChar ], t_char info)
+      in
+      if not (every value accepted) then
+        raise
+          (builtin_argument_error name (List.hd args) value
+             (if name = "char" then "Int, String or Char" else "Int, Float, String, Char or Bool"));
+      let store =
+        match unify answer default store with
+        | Some store -> store
+        | None ->
+            raise
+              (Type_error
+                 ( expr_info (List.nth args 1),
+                   Printf.sprintf
+                     "the second argument of '%s' is what it answers where the \
+                      conversion has no answer, so it is %s; this is %s"
+                     name (shown answer store) (shown default store) ))
+      in
+      (answer, store)
+  | ("int_option" | "float_option" | "bool_option" | "char_option"), [ _; _ ] ->
+      (* A default is the plain conversion's second argument. *)
+      raise
+        (Type_error
+           ( expr_info (List.nth args 1),
+             Printf.sprintf
+               "'%s' answers None where there is no answer, so it takes no default; \
+                '%s(x, default)' answers a default instead"
+               name (String.sub name 0 (String.length name - String.length "_option")) ))
+  | ("int_option" | "float_option" | "bool_option" | "char_option"), [ value ] ->
+      (* The conversion in an Option, `None` where it has no answer
+         (PYKING.md, "Conversions"): the Option this module's `Some` and
+         `None` build, as `?` takes one apart. lower_try.ml makes it the
+         one-argument conversion and a test. *)
+      check_builtin_arity name info given;
+      let conversion = String.sub name 0 (String.length name - String.length "_option") in
+      let accepted, answer =
+        match conversion with
+        | "int" -> ([ KInt; KFloat; KString; KChar; KBool ], t_int info)
+        | "float" -> ([ KInt; KFloat; KString; KChar; KBool ], t_float info)
+        | "bool" -> ([ KInt; KFloat; KString; KChar; KBool ], t_bool info)
+        | _ -> ([ KInt; KString; KChar ], t_char info)
+      in
+      if not (every value accepted) then
+        raise
+          (builtin_argument_error name (List.hd args) value
+             (if conversion = "char" then "Int, String or Char" else "Int, Float, String, Char or Bool"));
+      let option =
+        match (SMap.find_opt "Some" store.constructors, SMap.find_opt "None" store.constructors) with
+        | Some owner, Some other when owner = other -> (
+            match SMap.find_opt owner store.datatypes with
+            | Some (Datatype (_, [ _ ], constructors, _))
+              when (match List.assoc_opt "Some" constructors with Some [ _ ] -> true | _ -> false)
+                   && List.assoc_opt "None" constructors = Some [] ->
+                Some owner
+            | _ -> None)
+        | _ -> None
+      in
+      (match option with
+      | Some owner -> (TCon (info, owner, [ answer ], 0), store)
+      | None ->
+          raise
+            (Type_error
+               ( info,
+                 Printf.sprintf
+                   "'%s' answers an Option, but 'Some' and 'None' here are not an Option's: \
+                    this module declares its own; write '%s(x, default)', which answers \
+                    a default instead"
+                   name conversion )))
   | "len", [ value ] ->
       check_builtin_arity name info given;
       if not (every value [ KList; KString; KArray; KDynArray; KMutMap; KMap; KSlice ]) then
@@ -7988,6 +8230,7 @@ let rec resolved_types answer store =
           passed,
           List.map (fun one -> resolved_argument one store) supplied )
   | Upcast type_ -> Upcast (zonk type_ store)
+  | Tried type_ -> Tried (zonk type_ store)
   | Method_call _ | Method_value _ | Super_owner _ | Object_eq _ | Class_named _ -> answer
 
 (** One resolved argument, read back the same way.
@@ -8077,6 +8320,7 @@ let defaulted tmap qmap =
         Call (Option.map (fun (name, type_) -> (name, fix type_)) target, List.map argument supplied)
     | Adapted (type_, passed, supplied) -> Adapted (fix type_, passed, List.map argument supplied)
     | Upcast type_ -> Upcast (fix type_)
+    | Tried type_ -> Tried (fix type_)
     | Method_call _ | Method_value _ | Super_owner _ | Object_eq _ | Class_named _ -> answer
   in
   (IntMap.map fix tmap, IntMap.map resolution qmap)

@@ -1,0 +1,74 @@
+# The `_option` conversions everywhere an expression can stand: in a
+# lambda, a comprehension and its pattern, a match on a tuple of them,
+# an interpolated String, as each other's arguments, inside generic
+# library functions, and at the edges of what each accepts. A top-level
+# `def char_option` of the program's own is called where the name is
+# written, and the builtin twins keep working beside it.
+import option
+import list
+import text
+
+# The program's own char_option, of another type: the builtin is out of
+# reach in this module, and `char(x, default)` still converts.
+def char_option(s: String) -> Option(Char):
+    if s == "" then None else Some(text.char_at(s, 0))
+
+print(char_option("xyz"), char_option(""), char(65, '?'), char(-1, '?'))
+
+# In a lambda and through the library's higher-order functions.
+words = ["10", "x", "-3", "4.5", "", "007"]
+print(fmap(lam s. int_option(s), words))
+print(option.values(fmap(lam s. int_option(s), words)), list.find_index(lam s. int_option(s) == None, words))
+print(option.and_then(int_option("6"), lam n. float_option(string(n) + ".5")), option.and_then(int_option("q"), lam n. float_option(string(n))))
+print(list.count(lam s. float_option(s) != None, words), list.sort_on(lam s. int(s, 999), words))
+
+def option_char(n: Int) -> Option(Char):
+    # The builtin is shadowed in this module; `char(n, default)` and a
+    # comparison tell a real answer from the default.
+    c = char(n, '\0')
+    if c == '\0' and n != 0 then None else Some(c)
+
+# In a comprehension, as its source and in its pattern.
+print([n * 2 for Some(n) in [int_option(s) for s in words]])
+print([(s, b) for s in ["true", "false", "1", "maybe"] for Some(b) in [bool_option(s)]])
+print([c for n in [72, -1, 105, 1114112, 33] for Some(c) in [option_char(n)]])
+
+# A match on a tuple of conversions, with an or-pattern and a guard.
+def combine(a: String, b: String) -> String:
+    match (int_option(a), float_option(b)):
+        case (Some(n), Some(x)) if x > float(n): "int below float: " + string(n) + " < " + string(x)
+        case (Some(n), Some(x)): "int above float: " + string(n) + " >= " + string(x)
+        case (Some(_), None) | (None, Some(_)): "only one"
+        case (None, None): "neither"
+
+for (a, b) in [("1", "1.5"), ("2", "2"), ("3", "y"), ("x", "0.1"), ("x", "y")]:
+    print(combine(a, b))
+
+# Each other's arguments, and a conversion's own default.
+print(int_option(float_option("2.75") ?? 0.0), bool_option(int_option("1") ?? 9), bool_option(int_option("7") ?? 9))
+print(float_option(int_option("12") ?? 0), int_option(bool_option("true") ?? false), int_option(char("A", '?')))
+print(int_option(string(int_option("41") ?? 0) + "1"), float_option(string(float_option("0.5") ?? 0.0)))
+
+# Interpolated.
+print("int ${int_option("5")}, float ${float_option("x")}, bool ${bool_option("false")}")
+
+# The edges: what is a number and what is not, the same on every target.
+for s in ["+5", "-0", "00", "1_000", "1,000", "١٢", "5 ", "\t5", "--5", "+-5", "2147483648", "-2147483649"]:
+    print("int_option(" + text.replace(s, "\t", "\\t") + ") =", int_option(s))
+for s in ["1.", "-.5", "1e", "1e+2", "1E-2", "+inf", "-inf", "-Infinity", "NaN", "-nan", "0x1p3", ".", "1.5e300"]:
+    print("float_option(" + s + ") =", float_option(s))
+for x in [0.0, -0.0, 0.999, -0.999, 2147483647.0, -2147483648.0, 2147483648.0, -2147483649.0, 2147483647.9]:
+    print("int_option(" + string(x) + ") =", int_option(x))
+for n in [-1, 0, 1, 2, 10, -10]:
+    print("bool_option(" + string(n) + ") =", bool_option(n), "bool_option(" + string(float(n) / 2.0) + ") =", bool_option(float(n) / 2.0))
+for n in [0, 127, 128, 55295, 55296, 57343, 57344, 1114111, 1114112]:
+    print("char(" + string(n) + ", '?') is", if char(n, '?') == '?' then "the default" else "code " + string(text.code(char(n, '?'))))
+
+# Recursion over a String, each step converting a piece.
+def digits_sum(s: String) -> Option(Int):
+    if s == "":
+        return Some(0)
+    head = int_option(text.slice(s, 0, 1))?
+    Some(head + digits_sum(text.slice(s, 1, len(s)))?)
+
+print(digits_sum("12345"), digits_sum(""), digits_sum("12a45"), digits_sum("-1"))

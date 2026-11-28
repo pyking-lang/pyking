@@ -224,6 +224,8 @@ let rec resolve_expr ctx env e found =
   | EMethod (_, obj, _, args, _) -> List.fold_left (fun found a -> go a found) (go obj found) (arg_exprs args)
   | ESuper (_, _, _, args, _) -> List.fold_left (fun found a -> go a found) found (arg_exprs args)
   | EUpcast (_, e, _, _) -> go e found
+  | ETry (_, e, _) -> go e found
+  | ECoalesce (_, l, r, _) -> go r (go l found)
 
 (** Every name a block uses, and what is in scope where, with its `def`s
     bound before any of it. context -> meaning SMap.t -> [stmt] -> (int,

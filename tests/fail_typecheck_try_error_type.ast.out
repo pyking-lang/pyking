@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_error_type.pyk' 12:7-12:16 Type error: '?'
+  returns this Result's Error from the function, and its error is
+  String, but this function returns Result(Int, Problem), whose error
+  is Problem. Convert it first: result.map_error(f, r)?

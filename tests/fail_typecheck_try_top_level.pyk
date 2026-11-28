@@ -1,0 +1,9 @@
+# '?' returns from the function it is in, so outside every function
+# there is nothing for it to return from: refused where it is written.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Option(Int):
+    if n % 2 == 0 then Some(n / 2) else None
+x = half(4)?

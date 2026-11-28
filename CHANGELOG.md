@@ -6,6 +6,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
+## [Unreleased]
+
+### Added
+
+- `?` and `??`, for Options and Results. `e?` is an Option's or a
+  Result's value, or the function it is in returns the `None` or the
+  `Error` at once, as Rust's `?` does: `h = half(n)?`. `a ?? b` is the
+  value, or `b` -- worked out only then -- where there is none:
+  `first(xs) ?? 0`. The checker types both, with messages that name the
+  way out where they do not fit (`result.ok_or(o, problem)?` for an
+  Option in a function returning a Result, `result.map_error(f, r)?`
+  for a different error type), and `src/lower_try.ml` makes each a
+  `match`, so every target supports them. `?` is refused outside a
+  function; both are refused inside a lambda, a comprehension, a
+  `while` condition, a `case` guard and a default.
+- A branch of a value-form `if` or `match` may end in `return`, which
+  leaves the function instead of giving the binding a value:
+  `head = match xs: case [x, ..rest]: x; case []: return 0`.
+- The conversions take a default: `int(s, -1)` is -1 where `s` is no
+  number, and so for `float`, `bool` and `char`. A real 0, NaN, false
+  or `'\0'` is still the answer, so `int("0", -1)` is 0.
+- `int_option`, `float_option`, `bool_option` and `char_option`: the conversions
+  answering an Option, `None` where there is no answer -- `int_option("0")`
+  is `Some(0)`, `int_option("zero")` is `None`. A program's own definition
+  of one of the names still means itself.
+- `text.find_option`, `find` answering an Option rather than -1.
+- `fs.read_text_result` and `fs.write_text_result` answer a Result whose
+  `Error` is an `fs.FsError` -- `NotFound`, `PermissionDenied`,
+  `IsADirectory`, `InvalidUtf8`, `Unsupported` and the rest -- and
+  `fs.message` says one in words.
+- The library convention, in docs/libraries.md: a function that can
+  fail answers a default, which its last parameter can change; its twin
+  named `..._option` answers an Option, and `..._result` a Result. A
+  function with no plain form has no suffix (`list.first`).
+- The language reference has a page on error handling: no exceptions,
+  `Option`, `Result`, `?` and `??`, defaults and the `_option` and
+  `_result` twins, and
+  `panic`. Option, Result and the operators moved there from
+  "Datatypes, structs and pattern matching". "Pyking in 20 minutes"
+  shows `?` and `??`.
+- `tests/test_script.py --only a.pyk,b.pyk` runs just those programs.
+
+### Changed
+
+- `fs.read_text` answers `""` -- or the default given -- where the file
+  cannot be read, and `fs.write_text` answers whether it wrote, where
+  both were undefined. Every target reads a file as UTF-8 strictly, so
+  one that is not UTF-8 fails alike everywhere, and keeps its line
+  endings: Python's target used to turn `\r\n` into `\n`. `fs.exists`
+  of a directory is false on the C targets too.
+- `sys.exit` answers whatever type is wanted where it stands, as
+  `panic` does: `n = if ok then 5 else sys.exit(1)`.
+- A `return` gives the statement it ends no value, as `break` does,
+  rather than the value it returns: a branch that returns sits beside
+  any other.
+
+### Fixed
+
+- The OCaml target took a `return` inside a branch of a value-form `if`
+  or `match` as that branch's value: `x = if c: (if n < 0: return -1)
+  ...` bound `x` to -1 and went on.
+- The OCaml target let a `return` (or a `?`) in a `def` nested in
+  another leave the outer `def` where both left early from a loop: the
+  program was refused by OCaml, or returned from the wrong function.
+- The Java target compared two Floats, or two Ints past 127, bound from
+  `let` expressions as objects, so a value was unequal to itself.
+
+
 ## [0.1.14] - 2026-11-23
 
 ### Added

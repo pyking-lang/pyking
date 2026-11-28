@@ -1,0 +1,16 @@
+# Two values bound from `let` expressions compare by value. The Java
+# backend once compared them as boxed objects -- by reference -- so a
+# Float, or an Int past Java's small-integer cache, was unequal to
+# itself.
+
+def same_float(s: Float) -> Bool:
+    low = let a = s in a + 0.0
+    high = let b = s in b + 0.0
+    low == high
+
+def same_int(n: Int) -> Bool:
+    low = let a = n in a * 1
+    high = let b = n in b * 1
+    low == high
+
+print(same_float(2.5), same_int(1000), same_int(5))

@@ -559,9 +559,11 @@ type oloop = {
   walking : oexpr option;
 }
 
-(** Where a block's value goes: a function's, nowhere, or the
-    accumulator the next turn of a loop carries. *)
-type position = Tail | Effect | InLoop of oloop
+(** Where a block's value goes: a function's, nowhere, the accumulator
+    the next turn of a loop carries, or a value-form `if`/`match`'s --
+    an expression inside the function, which a `return` there leaves
+    rather than supplies. *)
+type position = Tail | Effect | InLoop of oloop | Value
 
 (** What a translation reads. *)
 (* --- polymorphic parameters ---
@@ -3105,6 +3107,10 @@ let rec expr ctx acc e =
               (OMatch (o_record, arms), acc)
           | None -> unsupported (expr_info e) "a field of a datatype this module cannot see")
       | _ -> unsupported (expr_info e) "a field of a value whose type is not settled")
+  | ETry (i, _, _) | ECoalesce (i, _, _, _) ->
+      (* lower_try.ml makes both a `match` before elaborate.ml, so no
+         backend is ever given one. *)
+      raise (Invalid_argument (Printf.sprintf "%s:%d:%d: '?' or '??' reached %s" i.file i.row1 i.col1 "the OCaml backend"))
 
 (** An object of class `cls`: its fields, the values the constructor
     worked out, then each method handing the object, seen as the class
@@ -4158,10 +4164,10 @@ and clauses ctx acc clause_list element =
 (** A match's clauses as (pattern, body) pairs. The body is translated
     first, so the pattern can tell which of the names it binds the arm
     actually reads. ctx -> acc -> [match_case] -> ([(string, oexpr)], acc) *)
-and arms ctx acc cases =
+and arms ?(where = Tail) ctx acc cases =
   List.fold_left
     (fun (built, acc) (MatchCase (_, p, guard, case_body, _)) ->
-      let o_body, acc = body ctx acc case_body in
+      let o_body, acc = block ctx acc case_body where in
       let guard, acc = case_guard_of ctx acc guard in
       let arm, acc = arm_for ?guard ctx acc p o_body in
       (built @ [ arm ], acc))
@@ -4188,11 +4194,11 @@ and visibly_covers ctx subject cases o_arms =
 (** A `match` whose value is taken. OCaml requires every value to exist,
     so the clauses must cover -- which typesystem.ml has already required
     of a value-form match. ctx -> acc -> stmt -> (oexpr, acc) *)
-and match_value ctx acc stmt =
+and match_value ?(where = Tail) ctx acc stmt =
   match stmt with
   | SMatch (_, subject, cases, _) ->
       let o_subject, acc = expr ctx acc subject in
-      let o_arms, acc = arms ctx acc cases in
+      let o_arms, acc = arms ~where ctx acc cases in
       (* A `when` hides coverage from OCaml, which then wants an arm for
          what the checker already proved cannot arrive. *)
       let o_arms =
@@ -4335,10 +4341,14 @@ and last ctx acc statement where =
   | InLoop loop -> loop_last ctx acc statement loop
   | _ -> (
       let tail = where = Tail in
+      (* A value-form branch's last statement is that branch's value, as
+         a function body's is the function's -- but a `return` there
+         still leaves the function. *)
+      let valued = tail || where = Value in
       match statement with
-      | SExprStmt (_, e, _) when tail -> expr ctx acc e
+      | SExprStmt (_, e, _) when valued -> expr ctx acc e
       | SReturn (_, e, _) when tail -> expr ctx acc e
-      | SReturnStmt (_, stmt, _) when tail -> value_stmt ctx acc stmt
+      | SReturnStmt (_, stmt, _) when tail -> value_stmt ~where:Tail ctx acc stmt
       (* Run for what it does, a block's last statement is not the
          function's: a `return` there leaves the function early. *)
       | SReturn _ | SReturnStmt _ -> escaping ctx acc statement
@@ -4357,7 +4367,7 @@ and last ctx acc statement where =
               (OIf (o_cond, o_then, Some o_else), acc))
       (* Every `match` matches every value (exhaustive.ml), so one in
          tail position is worth what its arms are. *)
-      | SMatch _ when tail -> match_value ctx acc statement
+      | SMatch _ when valued -> match_value ~where ctx acc statement
       | SMatch _ -> match_effects ctx acc statement
       | SLoop _ when tail ->
           (* A loop is an expression here, so a function ending in one
@@ -4365,6 +4375,10 @@ and last ctx acc statement where =
              returns from the function, since the loop's value *is* the
              function's. *)
           loop ctx acc statement true
+      | SLoop _ when valued ->
+          (* A branch's value, and not the function's: a `return` inside
+             leaves by the escape. *)
+          loop ctx acc statement false
       | SVar (_, name, e, _, _) ->
           (* As for `=` below: the cell is unreachable from outside the
              block, so the block supplies unit. *)
@@ -4394,10 +4408,11 @@ and last ctx acc statement where =
           match built with
           | [ (bindings, recursive) ] -> (OLet (bindings, OUnit, recursive), acc)
           | _ -> (OUnit, acc))
-      | statement when tail ->
+      | statement when valued ->
           unsupported (stmt_info statement)
-            (Printf.sprintf "%s as the value of a function"
-               (stmt_kind_name statement))
+            (Printf.sprintf "%s as the value of %s"
+               (stmt_kind_name statement)
+               (if tail then "a function" else "a branch"))
       | statement -> discard ctx acc statement)
 
 (** A loop, as a local recursive function applied at once
@@ -4635,7 +4650,7 @@ and loop_last ctx acc statement this =
       (* The loop is the function's value, so leaving the loop with this
          and leaving the function with it are one and the same. *)
       expr ctx acc e
-  | SReturnStmt (_, inner, _) when this.returning -> value_stmt ctx acc inner
+  | SReturnStmt (_, inner, _) when this.returning -> value_stmt ~where:Tail ctx acc inner
   | SReturn _ | SReturnStmt _ ->
       (* The loop's value is wanted where it stands, so leaving the loop
          and leaving the function are two acts: the second is the
@@ -4712,18 +4727,18 @@ and loop_last ctx acc statement this =
 (** A statement in value form: `x = if c: ...`, `return if c: ...`, or a
     loop, whose value is the accumulator it stopped with.
     ctx -> acc -> stmt -> (oexpr, acc) *)
-and value_stmt ctx acc stmt =
+and value_stmt ?(where = Value) ctx acc stmt =
   match stmt with
-  | SLoop _ -> loop ctx acc stmt false
+  | SLoop _ -> loop ctx acc stmt (where = Tail)
   | SIf (_, cond, then_body, else_body, _) -> (
       match else_body with
       | None -> unsupported (stmt_info stmt) "a value-form `if` with no `else`"
       | Some else_body ->
           let o_cond, acc = expr ctx acc cond in
-          let o_then, acc = block ctx acc then_body Tail in
-          let o_else, acc = block ctx acc else_body Tail in
+          let o_then, acc = block ctx acc then_body where in
+          let o_else, acc = block ctx acc else_body where in
           (OIf (o_cond, o_then, Some o_else), acc))
-  | SMatch _ -> match_value ctx acc stmt
+  | SMatch _ -> match_value ~where ctx acc stmt
   | stmt ->
       unsupported (stmt_info stmt)
         (Printf.sprintf "%s in value position" (stmt_kind_name stmt))
@@ -4898,6 +4913,10 @@ and function_binding ctx acc func =
   let ctx =
     {
       ctx with
+      (* A `return` leaves the def it is written in, never the one
+         around it: a nested def starts with no escape in scope, and
+         gets its own where its body needs one. *)
+      escape = None;
       specialised =
         Option.value
           (IntMap.find_opt (stmt_sym func) ctx.specialisations)

@@ -11,7 +11,8 @@ boundary".
 ## Four readers, one table
 
 `print`, `printsl`, `eprint`, `eprintsl`, `debug`, `range`, `string`,
-`len`, `same`, `copy`, `deepcopy`, `int`, `float`, `bool`, `char` and `panic` are in scope in every program and are bound by
+`len`, `same`, `copy`, `deepcopy`, `int`, `float`, `bool`, `char`, `int_option`,
+`float_option`, `bool_option`, `char_option` and `panic` are in scope in every program and are bound by
 nothing, and so are the builtin **overload sets**
 (`Builtin.overload_sets`) `array`, `array_init`, `dynarray`, `mutmap`
 and `map`: their members (`list::array`, `fill::array`, `empty::map`,
@@ -213,9 +214,16 @@ interpreter uses them and every backend implements them:
   where the hosts raise (Python, Java), answer whatever the hardware
   gives (C, OCaml) or answer NaN (JavaScript).
 
-A conversion with no right answer answers a default -- 0, NaN, false --
-because Pyking has no option type yet; once it has one, these will
-answer none instead. `parse_int` accumulates as a negative number, so it
+A conversion with no right answer answers a default -- 0, NaN, false,
+`'\0'` -- or the one a second argument gives, `int(s, -1)`. The
+default is no host's business: `lower_try.ml` makes `int(s, d)` the
+one-argument `int(s)` and a test telling a real 0 from one that means
+no answer, so a backend implements one argument only, and every target
+answers alike. `int_option(s)`, `float_option`, `bool_option` and `char_option`
+answer an Option, for a program that must know: lower_try.ml makes
+each the same test, answering `Some(v)` or `None`, so no backend and
+not the interpreter implements them. They are in `Builtin.yielding`,
+being younger than programs that may define the names. `parse_int` accumulates as a negative number, so it
 reaches the bottom of the range without passing through a value the
 browser build's 32-bit `int` cannot hold.
 

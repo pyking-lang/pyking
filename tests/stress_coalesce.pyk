@@ -1,0 +1,99 @@
+# `??` and `?` mixed in one expression, with a trace of what is worked
+# out and in which order: long right-associative chains, a `?` inside a
+# default that only runs when the default does, a `??` whose value is an
+# Option taken apart again by `?`, defaults that are themselves
+# conversions, and where `??` stands among the other operators.
+
+def trace(label: String, o: Option(Int)) -> Option(Int):
+    print("  ", label)
+    o
+
+def value(label: String, n: Int) -> Int:
+    print("  ", label)
+    n
+
+# A chain stops at the first value; nothing after it is worked out.
+print("chain:")
+print(trace("a", None) ?? trace("b", None) ?? trace("c", Some(3)) ?? trace("d", Some(4)) ?? value("e", 5))
+print("chain, all empty:")
+print(trace("a", None) ?? trace("b", None) ?? value("last", 9))
+
+# Grouped to the left, the inner `??` answers a plain value, so the
+# outer one's left must be an Option again: an Option of an Option.
+def oo(label: String, o: Option(Option(Int))) -> Option(Option(Int)):
+    print("  ", label)
+    o
+
+print("an Option of an Option:")
+print((oo("x", Some(None)) ?? trace("y", Some(1))) ?? value("z", 2))
+print((oo("x", None) ?? trace("y", None)) ?? value("z", 2))
+print((oo("x", Some(Some(7))) ?? trace("y", None)) ?? value("z", 2))
+
+# `?` in a default: it returns from the function only where the default
+# is worked out and is empty.
+def pick(a: Option(Int), b: Option(Int)) -> Option(Int):
+    Some(trace("first", a) ?? trace("second", b)? * 100)
+
+print("pick:")
+print(pick(Some(1), Some(2)))
+print(pick(None, Some(2)))
+print(pick(None, None))
+
+# A `??` whose value is an Option, then `?`.
+def either(o: Option(Option(Int))) -> Option(Int):
+    picked = (o ?? None)?
+    Some(picked + 1)
+
+def first_some(a: Option(Int), b: Option(Int), c: Option(Int)) -> Option(String):
+    best: Option(Int) = if a != None then a else if b != None then b else c
+    Some("got " + string(best?))
+
+print(either(Some(Some(1))), either(Some(None)), either(None))
+print(first_some(None, None, Some(3)), first_some(None, None, None), first_some(Some(1), Some(2), None))
+
+# Results in a chain, and a Result's default given by a Result's `?`.
+def parse(s: String) -> Result(Int, String):
+    match int_option(s):
+        case Some(n): Ok(n)
+        case None: Error("bad: " + s)
+
+def layered(a: String, b: String, c: String) -> Result(Int, String):
+    Ok(parse(a) ?? parse(b) ?? parse(c)?)
+
+print("layered:")
+print(layered("1", "x", "y"), layered("x", "2", "y"), layered("x", "y", "3"), layered("x", "y", "z"))
+
+# Defaults that are conversions, and conversions whose default is a `??`.
+print("conversions:")
+print(int_option("a") ?? int("12", 0) + 1, int("q", int_option("x") ?? int_option("8") ?? 0))
+print(float_option("x") ?? float(int_option("4") ?? 0), bool_option("0") ?? bool("true", false), char_option(-5) ?? char(66, '?'))
+print(int(float_option("2.75") ?? 0.0, -1), int(float_option("inf") ?? 0.0, -1), int(float_option("x") ?? -0.5, -1))
+
+# Precedence: arithmetic binds tighter, comparisons and `and`/`or` looser.
+o3: Option(Int) = Some(3)
+none: Option(Int) = None
+print("precedence:")
+print(o3 ?? 0 + 10, none ?? 0 + 10, (none ?? 0) + 10)
+print(o3 ?? 0 > 2, none ?? 0 > 2, o3 ?? 0 == 3 and none ?? 1 == 1)
+print(none ?? none ?? 2 * 3, none ?? o3 ?? 4 * 2, -(none ?? 5), o3 ?? 1 - 1, [o3 ?? 0, none ?? 0])
+print("${o3 ?? 0}+${none ?? 0}=${(o3 ?? 0) + (none ?? 0)}")
+
+# In a loop's accumulator, where each turn works out its own default.
+def total(words: [String]) -> Int:
+    loop acc = 0 for w in words:
+        acc + (int_option(w) ?? value("default for " + w, 100))
+
+print("total:")
+print(total(["1", "x", "2", "", "3"]))
+
+# `?` after a call whose argument holds a `??`, and a `??` whose left
+# holds a `?`: each in the order it is written.
+def mixed(a: String, b: String) -> Option(Int):
+    x = int_option(string(trace("left", int_option(a)) ?? 0))?
+    y = trace("right", Some(int_option(b)? * 2)) ?? 0
+    Some(x + y)
+
+print("mixed:")
+print(mixed("4", "5"))
+print(mixed("q", "5"))
+print(mixed("4", "q"))

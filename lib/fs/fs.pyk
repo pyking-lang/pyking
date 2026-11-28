@@ -1,0 +1,197 @@
+## Reading and writing files.
+##
+## Each function that can fail comes twice. The plain one answers a
+## default where it fails -- the text `""`, or `false` for a write --
+## which its last parameter can change. The one named `..._result`
+## answers a `Result` instead, whose `Error` is an `FsError` saying why:
+## a file that is not there, one the host will not let the program
+## read, and the rest. It is the one to write `?` after:
+## `text = fs.read_text_result(path)?`. Text is read and written as
+## UTF-8 on every target.
+##
+## A browser page has no filesystem: there every function fails with
+## `Unsupported`, and `exists` answers `false`.
+#
+# The Pyking half of `fs`. What the host provides is declared in
+# fs_external.pyk beside this file and is in scope here unqualified --
+# the two files are one module -- and each host keeps the last
+# failure's kind and text, which this half turns into an FsError.
+
+
+## Why reading or writing a file failed. Each case holds the path it
+## happened at, or the operation a browser has no filesystem for.
+## `message` describes one in words.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## match fs.read_text_result("no-such-file.txt"):
+##     case Ok(text): print(text)
+##     case Error(fs.NotFound(path)): print("no file:", path)
+##     case Error(problem): print(fs.message(problem))
+## ```
+## ```stdout
+## no file: no-such-file.txt
+## ```
+public datatype FsError:
+    NotFound(path: String)
+    PermissionDenied(path: String)
+    AlreadyExists(path: String)
+    NotADirectory(path: String)
+    IsADirectory(path: String)
+    DirectoryNotEmpty(path: String)
+    InvalidUtf8(path: String)
+    Unsupported(operation: String)
+    Other(path: String, message: String)
+
+
+# The FsError the host's last failure stands for, at `path`, in
+# `operation` (fs_external.pyk numbers the kinds).
+def failure(path: String, operation: String) -> FsError:
+    match host_error():
+        case 1: NotFound(path)
+        case 2: PermissionDenied(path)
+        case 3: IsADirectory(path)
+        case 4: InvalidUtf8(path)
+        case 5: Unsupported(operation)
+        case 7: AlreadyExists(path)
+        case 8: NotADirectory(path)
+        case 9: DirectoryNotEmpty(path)
+        case _: Other(path, host_error_text())
+
+
+## An `FsError` in words, naming the path.
+##
+## # Parameters
+## - `problem`: what went wrong.
+##
+## # Returns
+## A sentence such as `no such file: notes.txt`.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.message(fs.NotFound("notes.txt")))
+## print(fs.message(fs.Unsupported("read_text")))
+## ```
+## ```stdout
+## no such file: notes.txt
+## fs.read_text: there is no filesystem here
+## ```
+public def message(problem: FsError) -> String:
+    match problem:
+        case NotFound(path): "no such file: " + path
+        case PermissionDenied(path): "not allowed: " + path
+        case AlreadyExists(path): "already exists: " + path
+        case NotADirectory(path): "a part of the path is not a directory: " + path
+        case IsADirectory(path): "a directory, not a file: " + path
+        case DirectoryNotEmpty(path): "the directory is not empty: " + path
+        case InvalidUtf8(path): "not UTF-8 text: " + path
+        case Unsupported(operation): "fs." + operation + ": there is no filesystem here"
+        case Other(path, words): path + ": " + words
+
+
+## Reads the whole file at `path` as text, saying why where it cannot.
+##
+## # Parameters
+## - `path`: the file, relative to the directory the program runs in, or
+##   absolute.
+##
+## # Returns
+## `Ok(text)`, or `Error` with the `FsError` saying why: `NotFound`,
+## `PermissionDenied`, `IsADirectory`, `InvalidUtf8` for a file that is
+## not UTF-8 text, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.read_text_result("no-such-file.txt"))
+## ```
+## ```stdout
+## Error(NotFound("no-such-file.txt"))
+## ```
+public def read_text_result(path: String) -> Result(String, FsError):
+    text = host_read(path)
+    if host_error() == 0 then Ok(text) else Error(failure(path, "read_text"))
+
+
+## Reads the whole file at `path` as text.
+##
+## # Parameters
+## - `path`: the file, relative to the directory the program runs in, or
+##   absolute.
+## - `default`: what to answer where the file cannot be read -- it is
+##   not there, the host will not allow it, it is not UTF-8 text; `""`
+##   by default. `read_text_result` says which.
+##
+## # Returns
+## The file's contents, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("notes.txt", "milk\neggs\n")
+## print(fs.read_text("notes.txt"))
+## print(fs.read_text("no-such-file.txt", "(no notes)"))
+## ```
+## ```stdout
+## milk
+## eggs
+##
+## (no notes)
+## ```
+public def read_text(path: String, default: String = "") -> String:
+    match read_text_result(path):
+        case Ok(text): text
+        case Error(_): default
+
+
+## Writes `text` to the file at `path`, replacing what it held and
+## making it where it is missing, saying why where it cannot.
+##
+## # Parameters
+## - `path`: the file, relative to the directory the program runs in, or
+##   absolute.
+## - `text`: the new contents.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.write_text_result("greeting.txt", "hello"))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def write_text_result(path: String, text: String) -> Result((), FsError):
+    host_write(path, text)
+    if host_error() == 0 then Ok(()) else Error(failure(path, "write_text"))
+
+
+## Writes `text` to the file at `path`, replacing what it held and
+## making it where it is missing.
+##
+## # Parameters
+## - `path`: the file, relative to the directory the program runs in, or
+##   absolute.
+## - `text`: the new contents.
+##
+## # Returns
+## `true` where it was written, `false` where it could not be;
+## `write_text_result` says why. A program may leave the answer unused.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("greeting.txt", "hello")
+## print(fs.read_text("greeting.txt"))
+## ```
+## ```stdout
+## hello
+## ```
+public def write_text(path: String, text: String) -> Bool:
+    match write_text_result(path, text):
+        case Ok(_): true
+        case Error(_): false

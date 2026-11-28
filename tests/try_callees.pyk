@@ -1,0 +1,22 @@
+# A `?` in a call's argument leaves the callee where it was: a module's
+# function and a method reached through a name are still called as
+# themselves, after the arguments before the `?` are worked out.
+use objects
+import text
+import math
+
+def word(ok: Bool) -> Option(String):
+    if ok then Some("hi") else None
+
+def num(ok: Bool) -> Option(Int):
+    if ok then Some(5) else None
+
+class Greeter(prefix: String):
+    def greet(self, name: String) -> String:
+        self.prefix + name
+
+def shout(ok: Bool) -> Option(String):
+    g = Greeter("hey ")
+    Some(text.upper(word(ok)?) + " " + g.greet(word(ok)?) + " " + string(math.max(1, num(ok)?)))
+
+print(shout(true), shout(false))

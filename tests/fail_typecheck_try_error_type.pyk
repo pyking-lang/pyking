@@ -1,0 +1,12 @@
+# '?' returns the Result's Error as it is, so the function's error type
+# must be the same one: the message names result.map_error.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+datatype Problem:
+    Bad(String)
+def parse(s: String) -> Result(Int, String):
+    if s == "1" then Ok(1) else Error("not one")
+def go(s: String) -> Result(Int, Problem):
+    Ok(parse(s)? + 1)

@@ -1,0 +1,13 @@
+5 0
+42 -1
+with a value:
+7
+without:
+  the default is worked out
+0
+2 9
+true 2
+2
+Ok(4)
+Ok(4) Ok(5) Error("not a number: y")
+[1, 0, 8] first: -1

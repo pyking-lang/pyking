@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_plain_result.pyk' 10:4-10:13 Type error: '?'
+  returns its Error from the function where there is no value, but
+  this function returns Int; '?' is for a function that returns an
+  Option or a Result

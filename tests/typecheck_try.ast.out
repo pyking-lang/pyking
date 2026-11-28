@@ -1,0 +1,37 @@
+from result import Result, Ok, Error
+from option import Option, None, Some
+def half(n:Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(value = n / 2) else Error(error = "odd")
+def first(xs:[Int]) -> Option(Int):
+    match xs:
+        case []:
+            None
+        case [x, ..rest]:
+            Some(value = x)
+def quarter(n:Int) -> Result(Int, String):
+    __try__746: Int = match half(n):
+        case Ok(__try__733):
+            __try__733
+        case Error(__try__737):
+            return Error(__try__737)
+    __try__764: Int = match half(__try__746):
+        case Ok(__try__751):
+            __try__751
+        case Error(__try__755):
+            return Error(__try__755)
+    Ok(value = __try__764)
+def head_or(xs:[Int], fallback:Int) -> Int:
+    __try__778: Int = match first(xs):
+        case Some(__try__769):
+            __try__769
+        case None:
+            fallback
+    __try__778
+def plus_head(xs:[Int]) -> Option(Int):
+    __try__793: Int = match first(xs):
+        case Some(__try__783):
+            __try__783
+        case None:
+            return None
+    Some(value = __try__793 + 1)
+print(quarter(8), quarter(6), head_or([], 3), plus_head([1]), plus_head([]))

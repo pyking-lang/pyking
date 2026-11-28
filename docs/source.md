@@ -50,6 +50,7 @@ and which module calls which.
 | [`exhaustive.ml`](#exhaustiveml) | ~420 | Every `match` matches every value and every case is reachable: Maranget's usefulness, over the checker's types. |
 | [`warnings.ml`](#warningsml) | ~660 | Warnings: names bound and never used, and an `=` that shadows a name from outside its block, after the checker; the -W flags that say which are reported and which are errors. |
 | [`type_experiment.ml`](#type_experimentml) | ~140 | An alternative checker, a fragment of one, run instead of the real one by `--type-experiment`. |
+| [`lower_try.ml`](#lower_tryml) | ~650 | `?` and `??` made value-form `match`es, and a conversion given a default (`int(s, -1)`) or answering an Option (`int_option(s)`) made the one-argument conversion and a test, after the checker and before `elaborate.ml`, which runs it first. |
 | [`release.ml`](#releaseml) | ~180 | `--release`: every call to the builtin `debug` removed, before any backend sees the program. |
 | [`prune.ml`](#pruneml) | ~160 | What a program uses of the modules it imports, for the C and Java targets: the rest of each module removed, and every import narrowed. |
 | [`opt_tailcall.ml`](#opt_tailcallml) | ~1190 | Tail calls into loops: one AST-to-AST pass over a program the checker accepted, so every backend and the interpreter get tail recursion at once. |
@@ -1235,6 +1236,57 @@ either feature exists.
   prompt's listing.
 - **`check_no_rename_clash stmts`** -- refuses a program that binds
   both `q::b` and the plain name it compiles to.
+
+---
+
+## `lower_try.ml`
+
+**`?` and `??`, and the conversions given a default or answering an
+Option, removed after the
+type checker.** `Elaborate.program` runs it first, so every place that
+elaborates a program -- `pyk`, the REPL, the debugger, the browser
+bundle -- lowers it too, and nothing after it knows either operator
+exists.
+
+The checker types `e?` and `a ?? b` itself, which is where their
+messages come from (`check_try`, `check_coalesce`), and records under
+each `?` the type the function returns where there is no value
+(`Tried`, in `qmap`). This pass then writes each as a value-form `match`
+the statement holding it is preceded by -- `__try__7 = match e: case
+Ok(v): v; case Error(x): return Error(x)` -- giving every node it builds
+its type from `tmap` and `qmap`, as `elaborate.ml` does. A `match` is a
+statement and a `?` may be deep in an expression, so what is worked out
+before it is bound to a name first (`in_order`), and a `?` in a branch
+that may not run -- an `if ... then ... else`, the right of a Bool `and`
+or `or`, a `??`'s default -- stays inside a value-form `if` or `match` of
+its own. parser.ml's `check_try_places` refuses the places where no
+statement can stand before an expression: a lambda, a comprehension, a
+`while` condition, a `case` guard, a default. A `def` the checker never
+worked out (unannotated, and never called) has no types to lower by; its
+`?`s become a `panic` that nothing can reach.
+
+`int(x, d)`, `float(x, d)`, `bool(x, d)` and `char(x, d)` become the
+one-argument conversion inside a `let`, and a test telling a real 0,
+NaN, false or `'\0'` from one that means no answer -- `int(s)` is a real
+0 where `s` is a written zero, which `int(s + "1")` being 1 or -1 tells
+-- so no backend implements the default. `int_option(x)`, `float_option(x)`,
+`bool_option(x)` and `char_option(x)` are the same tests, answering `Some(v)`
+where the other answers `v` and `None` where it answers the default, so
+no backend implements them either.
+
+### Main functions
+
+- **`program qmap tmap stmts -> ([stmt], tmap)`** -- the entry point.
+  A module holding neither operator nor such a conversion comes back
+  as it was.
+- **`lift work e -> ([stmt], expr, work)`** -- one expression with its
+  `?`s and `??`s removed: the statements to run before it, and what
+  stands in its place.
+- **`conversion work e`** -- one conversion given a default, or
+  answering an Option, lowered.
+- **`generated_name name`** -- whether the pass made this name up;
+  `Elaborate.generated_name` asks it too, so the REPL, completion and
+  the debugger hide its names.
 
 ---
 

@@ -1,0 +1,12 @@
+# A 'case' guard is worked out before the arm is chosen, and no 'return'
+# can stand in it: '?' there is refused.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Option(Int):
+    if n % 2 == 0 then Some(n / 2) else None
+def go(n: Int) -> Option(Int):
+    match n:
+        case k if half(k)? > 1: Some(k)
+        case _: None

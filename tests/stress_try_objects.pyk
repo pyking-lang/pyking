@@ -1,0 +1,129 @@
+# `?` where state changes: a `while` and a `for` statement whose body
+# returns early, writes made before a `?` that stay made after it
+# returned, a `?` in an array index, on the left of `:=`, in a struct's
+# constructor and a method's argument, methods that call each other
+# through `?`, and a `def` nested in a method.
+use mutation, objects
+import result
+
+mutable struct Log(lines: [String], count: Int)
+
+def note(log: Log, s: String):
+    log.lines := log.lines + [s]
+    log.count += 1
+
+def parse(log: Log, s: String) -> Result(Int, String):
+    note(log, "parse " + s)
+    result.ok_or(int_option(s), "not a number: " + s)
+
+# A `while` whose body returns at the first bad entry. What was written
+# before that stays written.
+def sum_until_bad(log: Log, xs: [String]) -> Result(Int, String):
+    var i = 0
+    var total = 0
+    while i < len(xs):
+        total += parse(log, xs[i])?
+        i += 1
+    note(log, "done")
+    Ok(total)
+
+log = Log([], 0)
+print(sum_until_bad(log, ["1", "2", "3"]), log.count)
+print(sum_until_bad(log, ["4", "x", "5"]), log.count, log.lines)
+
+# A `for` statement filling an array through an index that is itself
+# read with `?`.
+def scatter(pairs: [(String, String)]) -> Option(Array(Int)):
+    cells = array([0, 0, 0, 0])
+    for (at, v) in pairs:
+        cells[int_option(at)?] := int_option(v)?
+    Some(cells)
+
+def show_cells(o: Option(Array(Int))) -> String:
+    match o:
+        case Some(a): string(list(a))
+        case None: "None"
+
+print(show_cells(scatter([("0", "5"), ("3", "7")])), show_cells(scatter([("1", "1"), ("x", "2")])), show_cells(scatter([("1", "y")])))
+
+# A struct built from `?`, and a field written through one.
+mutable struct Point(x: Int, y: Int)
+
+def point(s: String) -> Option(Point):
+    parts = split_on(s, ',')
+    match parts:
+        case [a, b]: Some(Point(int_option(a)?, int_option(b)?))
+        case _: None
+
+def split_on(s: String, sep: Char) -> [String]:
+    (done, last) = loop (done, cur) = ([], "") for c in s:
+        if c == sep then (done + [cur], "") else (done, cur + string(c))
+    done + [last]
+
+def moved(p: Point, dx: String) -> Option(Point):
+    p.x := p.x + int_option(dx)?
+    Some(p)
+
+p = Point(1, 1)
+print(point("3,4"), point("3,x"), point("3"), moved(p, "10"), moved(p, "q"), p)
+
+# A class whose methods pass failures to each other.
+class Account(name: String, var balance: Int):
+    def withdraw(self, amount: Int) -> Result(Int, String):
+        if amount > self.balance:
+            return Error(self.name + " has only " + string(self.balance))
+        self.balance := self.balance - amount
+        Ok(self.balance)
+
+    def withdraw_text(self, amount: String) -> Result(Int, String):
+        n = result.ok_or(int_option(amount), "bad amount: " + amount)?
+        self.withdraw(n)
+
+    def transfer(self, other: Account, amount: String) -> Result((Int, Int), String):
+        left = self.withdraw_text(amount)?
+        other.balance := other.balance + (int_option(amount) ?? 0)
+        Ok((left, other.balance))
+
+    def batch(self, amounts: [String]) -> Result(Int, String):
+        # A nested def inside a method, returning from itself only.
+        def checked(a: String) -> Result(Int, String):
+            n = result.ok_or(int_option(a), "bad amount: " + a)?
+            if n < 0 then Error("negative: " + a) else Ok(n)
+        var done = 0
+        for a in amounts:
+            n = checked(a)?
+            self.withdraw(n)?
+            done += 1
+        Ok(done)
+
+a = Account("ann", 100)
+b = Account("bo", 0)
+print(a.transfer(b, "30"), a.transfer(b, "x"), a.transfer(b, "500"), a.balance, b.balance)
+print(a.batch(["10", "5"]), a.balance)
+print(a.batch(["10", "-1", "5"]), a.balance)
+print(a.batch(["10", "100", "5"]), a.balance)
+print(a.batch(["z"]), a.balance)
+
+# A `loop` with `break`, where a `?` returns from the function rather
+# than ending the loop.
+def first_big(xs: [String], limit: Int) -> Option(Int):
+    found = loop i = 0:
+        if i >= len(xs):
+            break
+        if int_option(xs[i])? > limit:
+            break
+        i + 1
+    if found < len(xs) then Some(int_option(xs[found])?) else None
+
+print(first_big(["1", "9", "x"], 5), first_big(["1", "x", "9"], 5), first_big(["1", "2"], 5), first_big([], 0))
+
+# A DynArray grown and a MutMap written, each before a `?` that fails.
+def gather(xs: [String]) -> Result(DynArray(Int), String):
+    out: DynArray(Int) = dynarray([])
+    seen: MutMap(String, Int) = mutmap()
+    for s in xs:
+        seen[s] := get(seen, s, 0) + 1
+        push(out, result.ok_or(int_option(s), "stop at " + s + " after " + string(len(seen)) + " keys")?)
+    Ok(out)
+
+print(gather(["1", "2", "1"]), gather(["1", "2", "q", "3"]))

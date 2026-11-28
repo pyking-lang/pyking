@@ -77,3 +77,31 @@ public def env_get(name:String) -> String:
 ## ```
 public def env_has(name:String) -> Bool:
     return holds(env(), name)
+
+
+## Ends the program at once with exit status `code`. Output written so
+## far is written out first, and nothing after the call runs. A program
+## that never calls it ends with status 0. Like `panic`, it answers
+## whatever type is wanted where it stands, since it never answers at
+## all: `n = if ok then 5 else sys.exit(1)`.
+##
+## # Parameters
+## - `code`: the exit status; 0 means success, anything else failure.
+##
+## # Returns
+## Nothing, ever: the program has ended. Its type is whatever the place
+## it stands in wants.
+##
+## # Examples
+## ```pyking
+## import sys
+## print("done")
+## sys.exit(0)
+## print("never printed")
+## ```
+## ```stdout
+## done
+## ```
+public def exit(code: Int) -> a:
+    host_exit(code)
+    panic("sys.exit: the program went on after it ended")

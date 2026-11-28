@@ -3,7 +3,9 @@
 `tests/test_cases.toml` lists the programs, and for each the targets it
 leaves out and why (`excluded`); each is compiled for every other
 target, executed, and its output compared against the sibling `.out`
-file. The summary lists every reason a case was left out somewhere. The same `.out` serves every target -- that is the point of the
+file. The summary lists every reason a case was left out somewhere.
+`--only a.pyk,b.pyk` runs just those programs, `--target` just one
+target or family. The same `.out` serves every target -- that is the point of the
 exercise: a Pyking program means one thing, whichever backend ran it.
 
 Two kinds of expected output, and the distinction is worth keeping
@@ -1530,6 +1532,14 @@ def parse_args(argv):
             f"({', '.join(sorted(FAMILIES))}); default: all of them"
         ),
     )
+    parser.add_argument(
+        "--only",
+        metavar="FILES",
+        help=(
+            "run only these programs, comma-separated names from "
+            "tests/test_cases.toml (`adt_option.pyk`, or without `.pyk`)"
+        ),
+    )
     arguments = parser.parse_args(argv)
     jobs = arguments.jobs if arguments.jobs is not None else default_jobs()
     compiler = (
@@ -1545,13 +1555,25 @@ def parse_args(argv):
                 f"{', '.join(TARGETS)}, or a family "
                 f"({', '.join(sorted(FAMILIES))})"
             )
-    return jobs, compiler, only, percent, seed
+    files = None
+    if arguments.only:
+        files = {name if name.endswith(".pyk") else name + ".pyk"
+                 for name in (part.strip() for part in arguments.only.split(","))
+                 if name}
+    return jobs, compiler, only, percent, seed, files
 
 
 def main():
     global COMPILER
-    jobs, COMPILER, only, percent, seed = parse_args(sys.argv[1:])
+    jobs, COMPILER, only, percent, seed, files = parse_args(sys.argv[1:])
     cases = load_cases()
+    if files is not None:
+        unknown = sorted(files - {case["file"] for case in cases})
+        if unknown:
+            print(f"test_script.py: no case {', '.join(unknown)} in "
+                  f"tests/test_cases.toml", file=sys.stderr)
+            sys.exit(2)
+        cases = [case for case in cases if case["file"] in files]
     tasks = plan(cases)
     if only is not None:
         # The manifest is still read whole -- its warnings are about the

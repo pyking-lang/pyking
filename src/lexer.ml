@@ -68,6 +68,8 @@ type token =
          block's value, never `&` continuing the line before *)
   | TokDiv of info (* '/' user defined *)
   | TokPercent of info (* '%' (remainder) *)
+  | TokQuestion of info (* '?' after an Option or a Result: its value, or leave *)
+  | TokQuestionQuestion of info (* '??' (the value, or a default) *)
   | TokCaret of info (* '^' (power) *)
   | TokStarStar of info (* '**' (not an operator: `^` is power) *)
   | TokNotEq of info (* '!=' *)
@@ -165,6 +167,8 @@ let token_info tok =
   | TokLineAmp i -> i
   | TokDiv i -> i
   | TokPercent i -> i
+  | TokQuestion i -> i
+  | TokQuestionQuestion i -> i
   | TokCaret i -> i
   | TokStarStar i -> i
   | TokNotEq i -> i
@@ -259,6 +263,8 @@ let rec pprint_token tok =
   | TokLineAmp _ -> "TokLineAmp"
   | TokDiv _ -> "TokDiv"
   | TokPercent _ -> "TokPercent"
+  | TokQuestion _ -> "TokQuestion"
+  | TokQuestionQuestion _ -> "TokQuestionQuestion"
   | TokCaret _ -> "TokCaret"
   | TokStarStar _ -> "TokStarStar"
   | TokNotEq _ -> "TokNotEq"
@@ -812,6 +818,10 @@ let lexing file chars =
         lex xs r (c + 1) stack depth line_start (TokLineAmp (fi r c 1) :: tokens)
     | '&' :: xs ->
         lex xs r (c + 1) stack depth line_start (TokAmp (fi r c 1) :: tokens)
+    | '?' :: '?' :: xs ->
+        lex xs r (c + 2) stack depth line_start (TokQuestionQuestion (fi r c 2) :: tokens)
+    | '?' :: xs ->
+        lex xs r (c + 1) stack depth line_start (TokQuestion (fi r c 1) :: tokens)
     | '~' :: xs ->
         lex xs r (c + 1) stack depth line_start (TokTilde (fi r c 1) :: tokens)
     | '<' :: '<' :: xs ->

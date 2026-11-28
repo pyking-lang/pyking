@@ -124,7 +124,9 @@ Some Python features are not in Pyking at all:
 
 | Python | In Pyking |
 |---|---|
-| `try`, `except`, `raise` | return an `Option` or a `Result`; `panic("...")` stops the program |
+| `try`, `except`, `raise` | return an `Option` or a `Result`, and pass one on with `?`; `panic("...")` stops the program |
+| `x if x is not None else d` | `x ?? d`, for an `Option` or a `Result` |
+| `int(s)` raising `ValueError` | `int(s)` is 0, `int(s, -1)` is -1, and `int_option(s)` is `None`, where `s` is no number |
 | `with` | none |
 | decorators (`@cache`) | none; call the wrapping function yourself |
 | `*args`, `**kwargs` | a list parameter; default parameters and named arguments exist |
@@ -198,6 +200,10 @@ Different:
 
   print(find([4, 5, 6], 5), find([4, 5, 6], 9))
   ```
+
+  Where Python lets an exception go up to the caller, Pyking writes `?`:
+  `find(xs, 5)?` is the position, or the function it is in returns
+  `None` at once. `find(xs, 9) ?? -1` is the position or -1.
 
 - **`match` must cover every value.** A `match` that misses a case is
   refused, naming the value it misses. Python's `match` does nothing.

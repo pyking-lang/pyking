@@ -284,7 +284,10 @@ Expressions:
 - Conversions `string(x)`, `int(x)`, `float(x)`, `bool(x)` and
   `char(x)` between `Int`, `Float`, `String`, `Char` and `Bool`, each
   answering a default (0, NaN, false, `'\0'`) where there is no right
-  answer (see "Conversions")
+  answer, or the one given as a second argument: `int(s, -1)`; and
+  `int_option(x)`, `float_option(x)`, `bool_option(x)` and `char_option(x)`,
+  answering an Option, `None` where there is no answer (see
+  "Conversions")
 - Concatenation with `+` of two strings or two lists of one type, every
   operand of a `+` being of one type (see "Concatenation")
 - Comparison operators (`<`, `<=`, `>`, `>=`, `==`, `!=`), which do not
@@ -402,6 +405,10 @@ Statements:
   extension (see "Option")
 - **Result** (`Ok(x)`, `Error(e)`), builtin from lib/result, as Rust's
   with `Error` for `Err` — Pyking extension (see "Result")
+- **`?` and `??`**: `e?` is an Option's or a Result's value, or the
+  function returns its `None` or `Error`, as Rust's `?` does; `a ?? b`
+  is the value or a default — Pyking extension (see "The `?` and `??`
+  operators")
 - **Pointers** (`&x`, `*p`, `*p := v`, `Ptr(T)`) under `use mutation,
   pointers` — Pyking extension (see "Pointers")
 - **Mutable structs** (`mutable struct Point(x: Int, y: Int)`), whose fields
@@ -2507,8 +2514,9 @@ print(sign(-2), classify(0))
 ```
 
 The same two rules a value-form binding obeys apply here: a `return if`
-must have its `else`, and every branch must end in an expression — there
-would otherwise be a path with nothing to return.
+must have its `else`, and every branch must end in an expression (or a
+`return` of its own) — there would otherwise be a path with nothing to
+return.
 
 ### Tail calls
 
@@ -2585,8 +2593,27 @@ else:
 
 A bound `if` must have an `else` (there would otherwise be no value to
 bind when no condition holds), including at the end of an `else if`
-ladder. Every branch must end in an expression; the parser rejects both
-mistakes rather than binding something undefined.
+ladder. Every branch must end in an expression, or in a `return`; the
+parser rejects both mistakes rather than binding something undefined.
+
+**A branch that ends in `return` leaves the function** instead of giving
+the binding a value, so the binding is reached only through the other
+branches — Rust's `let x = match ... { ... => return ... }`. This is the
+way to take a value apart and give up early in one place:
+
+```pyking
+def doubled_head(xs: [Int]) -> Int:
+    head = match xs:
+        case [x, ..rest]: x
+        case []: return 0
+    head * 2
+
+
+print(doubled_head([4, 5]), doubled_head([]))    # 8 0
+```
+
+A `return` anywhere inside a branch does the same: it leaves the
+function, and is never the branch's value.
 
 `match` works the same way, with either style of `case` arm — `-> expr`
 gives the value directly, and a block arm gives its last expression:
@@ -3692,7 +3719,8 @@ A datatype lists the shapes a value may have, each a constructor with
 fields; a struct is a datatype with one constructor. `match` takes a
 value apart by its shape, and the checker makes sure every shape is
 handled. `Option` and `Result` are datatypes of the standard library,
-used where Python would use `None` or an exception.
+used where Python would use `None` or an exception; they have a page of
+their own, "Error handling".
 
 ### Datatypes — Pyking extension
 
@@ -4147,6 +4175,57 @@ Guards are asked in order, and only as far as the first that holds, so
 one that calls a function calls it only when every case above it was
 passed over.
 
+## Error handling
+
+> **Available:** in every module · **Compared with Python:** differs --
+> there are no exceptions; `Option`, `Result`, `?` and `??` are new in
+> Pyking
+
+Pyking has no exceptions: no `try`, `except` or `raise`. A function that
+can fail says so in its type, and its caller sees that before the
+program runs. There are four ways a failure is met, from the plainest
+to the most careful:
+
+| Where | Use | It looks like |
+|---|---|---|
+| Any answer will do | **a default** | `int(s, 0)`, `fs.read_text(path, "")`, `opt ?? 0` |
+| "There is none" is all there is to say | **`Option(T)`** | `Some(42)` or `None` |
+| The caller needs to know why | **`Result(T, E)`** | `Ok(42)` or `Error(NotFound("a.txt"))` |
+| It is a bug, and the program cannot go on | **`panic`** | `panic("the list is empty")` |
+
+`e?` passes a `None` or an `Error` on to the caller, and `a ?? b`
+supplies a default (see "The `?` and `??` operators"). A function that
+can fail often comes twice: a plain one answering a default, and a twin
+named `..._option` answering an Option or `..._result` answering a Result
+-- `int(s, 0)` and `int_option(s)`, `fs.read_text(path)` and
+`fs.read_text_result(path)` (see "Defaults, `_option` and `_result`").
+
+### No exceptions
+
+Where Python raises, Pyking answers. A Python function that raises
+`ValueError` for bad input is, in Pyking, a function returning a
+`Result`, and its caller must take the answer apart before using the
+value -- the checker will not let an `Ok(n)` pass for an `n`:
+
+```pyking
+def parse_age(s: String) -> Result(Int, String):
+    match int_option(s):
+        case Some(n): if n >= 0 then Ok(n) else Error("negative: " + s)
+        case None: Error("not a number: " + s)
+
+match parse_age("x"):
+    case Ok(age): print("age", age)
+    case Error(why): print("no age:", why)     # no age: not a number: x
+```
+
+The reasons are Rust's and Haskell's: every way a call can end is
+written in its type, a failure cannot be forgotten silently, and every
+target -- C and the browser included -- runs the same program the same
+way. What would be an *uncaught* exception in Python -- an index
+outside a list, a missing key, `result.unwrap` of an `Error` -- is a
+**runtime error**: the program stops with a message, as `panic` stops
+it, and nothing can catch it.
+
 ### Option — Pyking extension
 
 `Option(a)` is a value or none: `Some(value)` or `None`. It is builtin
@@ -4208,6 +4287,164 @@ error), `or_else`, `map_error`, `unwrap`, `expect`, `unwrap_error`,
 Option a Result. `unwrap` of an `Error` stops the program with a runtime
 error, as `panic` does. A module declaring its own `Result`, `Ok` or
 `Error` means its own.
+
+### The `?` and `??` operators — Pyking extension
+
+`e?` takes an Option or a Result apart. Where it holds a value -- `Some(v)`
+or `Ok(v)` -- `e?` is that value. Where it holds none, the function `e?`
+is written in **returns at once**, with the `None` or the `Error(err)`
+that `e` held. It is Rust's `?`, and it replaces the `match` that would
+otherwise be written at each step:
+
+```pyking
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd: " + string(n))
+
+def quarter(n: Int) -> Result(Int, String):
+    h = half(n)?                  # 8 -> 4; an Error is returned at once
+    Ok(half(h)?)
+
+print(quarter(8), quarter(6))     # Ok(2) Error("odd: 3")
+```
+
+`a ?? b` is `a`'s value, or `b` where it has none -- `b` is worked out
+only then:
+
+```pyking
+def first(xs: [Int]) -> Option(Int):
+    match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+
+print(first([5]) ?? 0, first([]) ?? 0)                # 5 0
+print(first([]) ?? first([2]) ?? 9)                    # 2
+```
+
+The rules:
+
+- **`?` needs a function to return from**, whose result can hold what it
+  returns: an Option where `e` is an Option, a Result with **the same
+  error type** where `e` is a Result. Anything else is refused at the
+  `?`, with the way out named: `result.ok_or(o, problem)?` gives an
+  Option's `None` an error, `result.ok(r)?` drops a Result's error, and
+  `result.map_error(f, r)?` converts one error type into another. A
+  function whose result is not written gets it from the `?`: Rust's
+  rules, with Option and Result never mixed.
+- **`?` is refused outside every function**, at a program's top level,
+  where there is nothing to return from; `??` and `match` are what is
+  written there. Both operators are refused inside a lambda, a
+  comprehension, a `while` condition, a `case` guard and a default
+  value, where no statement can stand -- `option.unwrap_or` and
+  `result.unwrap_or` are written there instead.
+- **`b` in `a ?? b` has the value's type**, and the operator is
+  right-associative: `a ?? b ?? c` tries `a`, then `b`, then takes `c`. It
+  binds tighter than a comparison and looser than arithmetic, as
+  Swift's does, so `n ?? 0 > 5` compares the value and `n ?? m + 1`
+  defaults to `m + 1`.
+- **Evaluation order is unchanged.** What is written before a `?` is
+  worked out before it, what is written after it only where there was a
+  value; a `?` in a branch that does not run -- of an `if ... then ...
+  else`, the right of a Bool `and` or `or`, the default of a `??` -- does
+  nothing.
+- **What `e` is must be known where `?` is checked**: an unannotated
+  parameter used only with `?` is refused with a request to annotate
+  it.
+
+Both are written in every mode, and mean the same on every target: the
+checker types them, and `src/lower_try.ml` makes each a value-form
+`match` before anything else reads the program -- `-t pyking` prints
+that `match`, with a branch ending in `return` (see "`if`/`match`
+statements as bound values").
+
+### Defaults, `_option` and `_result`
+
+Where a failure is part of the answer -- a file that is not there, text
+that is no number -- a function comes **twice**, the builtin
+conversions as well as the libraries' functions:
+
+- **The plain name answers a default.** `fs.read_text(path)` is `""`
+  where the file cannot be read, `int(s)` is 0 where `s` is no number.
+  The default is the last parameter, so a call can give its own:
+  `fs.read_text(path, "(none)")`, `int(s, -1)`. A real answer is still
+  the answer -- `int("0", -1)` is 0. A function that does something
+  rather than answering a value answers a `Bool`: `fs.write_text` is
+  `true` where it wrote, and a program may leave that unused.
+- **The twin named `..._option` answers an Option**, where the only failure
+  is "there is none": `int_option(s)`, `float_option(s)`, `bool_option(s)` and
+  `char_option(n)` (see "Conversions"), and `text.find_option(s, part)`.
+- **The twin named `..._result` answers a Result**, whose `Error` says
+  why: `fs.read_text_result(path)` is `Ok(text)` or an `fs.FsError` --
+  `NotFound(path)`, `PermissionDenied(path)`, `InvalidUtf8(path)` and the
+  rest. It is the one to write `?` after.
+
+```pyking
+print(int("42", -1), int("forty", -1))           # 42 -1
+print(int_option("42"), int_option("forty"))           # Some(42) None
+print(float_option("2.5") ?? 0.0, int_option("0"))     # 2.5 Some(0)
+```
+
+```pyking norun
+import fs
+import text
+
+def line_count(path: String) -> Result(Int, fs.FsError):
+    content = fs.read_text_result(path)?     # a NotFound is returned as it is
+    Ok(len(text.lines(content)))
+
+print(fs.read_text("settings.txt", "(no settings)"))   # (no settings)
+match line_count("settings.txt"):
+    case Ok(n): print(n, "lines")
+    case Error(problem): print(fs.message(problem))     # no such file: settings.txt
+```
+
+**The suffix marks a twin.** A function with only one form has none,
+whatever it answers: `list.first(xs)` and `map.lookup(m, k)` answer an
+Option, as the type says, since there is no plain `list.first` to tell
+them from. A new function gets both forms where a default makes sense,
+and only the one answering an Option or a Result where it does not.
+
+The suffixes are OCaml's `find_opt` and `int_of_string_opt`, and
+Haskell's `readMaybe` and `readEither`, spelled as the types are: the
+suffix names what comes back, `_option` and `_result` alike, and a
+listing sorts each twin beside its plain form.
+
+### `panic` and runtime errors
+
+`panic(message)` stops the program with a runtime error that says
+`message`, on every target. It is for a **broken promise** -- a bug in
+the program, not a failure of the world: a list that cannot be empty
+here, a case that cannot happen. `panic` answers any type, since it
+never answers, so it stands wherever a value is wanted:
+
+```pyking
+def must_be_positive(n: Int) -> Int:
+    if n > 0 then n else panic("expected a positive number, got " + string(n))
+
+print(must_be_positive(3))
+```
+
+`option.unwrap(o)` and `result.unwrap(r)` are the value or a runtime
+error; `option.expect(o, message)` and `result.expect(r, message)` say
+`message` where it stops. They belong where the value is certain to be
+there; where it may not be, `??`, `?` or a `match` is written. The
+runtime errors of the language itself -- an index outside a list, a key
+missing from a Map, a `match` no case fits -- are the same kind of stop.
+An Int divided by zero is left to the target (see "Arithmetic operators
+and parenthesized expressions").
+
+### Which to use
+
+- Reading input from the world -- a file, a number a user typed, an
+  environment variable: the plain function with a default where any
+  answer will do, the `_option` or `_result` twin where the program has
+  something to say about the failure.
+- A function of your own that can fail: answer `Option(T)` where "there
+  is none" is all there is to say, `Result(T, E)` where there is more,
+  with `E` a datatype of the ways it fails -- as `fs.FsError` is -- or a
+  `String` for a small program.
+- Passing a failure on: `?`. Ending it with a default: `??`. Doing
+  something different for each case: `match`.
+- A failure that cannot happen unless the program is wrong: `panic`.
 
 ## Objects
 
@@ -4591,7 +4828,8 @@ it — and a failure stops the compile. Static semantics come in three
 kinds, reported under three labels:
 
 - the shape rules the grammar cannot state: a value-form `if` must have
-  its `else` and every branch must end in an expression (see the section
+  its `else` and every branch must end in an expression or a `return`
+  (see the section
   on `if`/`match` statements as bound values), a `case` pattern may
   not bind the same name twice, and no name a program binds starts with
   an uppercase letter. These are reported as `Parsing error`.
@@ -4953,11 +5191,12 @@ def scale(x:Int, factor:Int) -> Int:
 ```
 
 The two ways mix, because the checker asks every statement the same
-question "Tail position" asks — *what value do you supply?* — and a
-`return` answers with what it returns, which is exactly what that
-section's table says of it. So a branch that returns and a
-branch that ends in an expression are comparable, and one may return
-while the other supplies the value:
+question "Tail position" asks — *what value do you supply?* A `return`
+is checked against the function's result type where it stands, and to
+the statement around it supplies nothing, as `break` does: control never
+falls through it. So a branch that returns and a branch that ends in an
+expression are comparable, and one may return while the other supplies
+the value:
 
 ```pyking
 def size(n:Int) -> Int:
@@ -6274,7 +6513,8 @@ passed.
 ### Builtin functions
 
 `print`, `printsl`, `eprint`, `eprintsl`, `debug`, `range`, `string`,
-`len`, `int`, `float`, `bool`, `char`, `copy`, `deepcopy` and `panic` are checked at the call, each by its own rule,
+`len`, `int`, `float`, `bool`, `char`, `int_option`, `float_option`, `bool_option`,
+`char_option`, `copy`, `deepcopy` and `panic` are checked at the call, each by its own rule,
 because none of them is a function *value*: a builtin is a host operation (see "Names
 and scoping"), it has no type that can be written down, and it may be
 called and nothing else.
@@ -6292,10 +6532,12 @@ called and nothing else.
 | `copy(x)` | one value of any type known at the call | a shallow copy, of the same type (see "Copying") |
 | `deepcopy(x)` | one value of any type known at the call, holding no pointer | a deep copy, of the same type (see "Copying") |
 | `range(n)` | one to three `Int`s | `[Int]` |
-| `int(x)` | one `Int`, `Float`, `String`, `Char` or `Bool` | `Int` |
-| `float(x)` | one `Int`, `Float`, `String`, `Char` or `Bool` | `Float` |
-| `bool(x)` | one `Int`, `Float`, `String`, `Char` or `Bool` | `Bool` |
-| `char(x)` | one `Int`, `String` or `Char` | `Char` |
+| `int(x)`, `int(x, default)` | one `Int`, `Float`, `String`, `Char` or `Bool`, and an optional `Int` | `Int` |
+| `float(x)`, `float(x, default)` | one `Int`, `Float`, `String`, `Char` or `Bool`, and an optional `Float` | `Float` |
+| `bool(x)`, `bool(x, default)` | one `Int`, `Float`, `String`, `Char` or `Bool`, and an optional `Bool` | `Bool` |
+| `char(x)`, `char(x, default)` | one `Int`, `String` or `Char`, and an optional `Char` | `Char` |
+| `int_option(x)`, `float_option(x)`, `bool_option(x)` | one `Int`, `Float`, `String`, `Char` or `Bool` | `Option(Int)`, `Option(Float)`, `Option(Bool)` |
+| `char_option(x)` | one `Int`, `String` or `Char` | `Option(Char)` |
 
 ```pyking
 count = len("hello")          # Int
@@ -6339,10 +6581,38 @@ print(bool("true"), bool("yes"), bool(1), bool(2.0))  # true false true false
 print(string(1.5) + "!", string([1, 2]))             # 1.5! [1, 2]
 ```
 
-The defaults stand in for an answer Pyking cannot yet give. Once it has
-an **option type**, `int`, `float` and `bool` will answer either no value
-or the value converted, so a program can tell `int("0")` from
-`int("zero")`; until then it has to check the String itself.
+**A second argument is the default to answer instead**, where the
+conversion has no right answer: `int("x", -1)` is -1, `float("x", 0.0)`
+is 0.0, `char(-1, '?')` is `'?'`. It is of the type the conversion
+answers, and is worked out only where it is used. A real 0, NaN, false
+or `'\0'` is still the answer -- `int("0", -1)` is 0 -- so a program can
+tell `int("0")` from `int("zero")`. With a default, `bool` answers it for
+a String other than `"true"` and `"false"`, an Int other than 1 and 0,
+and a Float other than 1.0 and 0.0, rather than false.
+
+```pyking
+print(int("42", -1), int("zero", -1), int("0", -1))    # 42 -1 0
+print(float("2.5", 0.0), float("x", 0.0))              # 2.5 0.0
+print(bool("yes", true), char(-1, '?'))                # true ?
+```
+
+**`int_option`, `float_option`, `bool_option` and `char_option` answer an Option
+instead**: `Some` of what the conversion answers, or `None` where it has
+none -- the same cases the default stands for, so `int_option("0")` is
+`Some(0)` and `int_option("zero")` is `None`. They take no default; that is
+the plain conversion's second argument. They are what `?` and `??` are
+written after (see "Error handling"), and a module using one has
+lib/option's `Option`, as a module using `Some` does.
+
+```pyking
+print(int_option("42"), int_option("zero"), int_option(2.9))    # Some(42) None Some(2)
+print(float_option("nan"), bool_option("yes"), char_option(65)) # Some(nan) None Some('A')
+print(int_option("7") ?? 0)                               # 7
+```
+
+A program's own definition named `int_option` or one of the others means
+itself, as a program's own `same` does: they are younger than the
+programs that may use the names.
 
 Using one as a value rather than calling it is an error — `shout = print`
 is refused — which is also what the C and Java backends do with `print`.
@@ -7061,8 +7331,12 @@ disjunction = conjunction , { ( "or" | "||" ) , conjunction } ;
 conjunction = negation , { ( "and" | "&&" ) , negation } ;
 negation    = "not" , negation | comparison ;
 
-comparison  = bit_or , [ comp_op , bit_or ] ;
+comparison  = coalesce , [ comp_op , coalesce ] ;
 comp_op     = "<" | "<=" | ">" | ">=" | "==" | "!=" ;
+
+(* `??`, right-associative: an Option's or a Result's value, or what
+   follows. Tighter than a comparison, looser than arithmetic. *)
+coalesce    = bit_or , [ "??" , coalesce ] ;
 
 bit_or      = bit_xor , { "|" , bit_xor } ;
 bit_xor     = bit_and , { "xor" , bit_and } ;
@@ -7081,7 +7355,10 @@ power       = atom , [ "^" , unary ] ;
 atom        = ( float | int | string | char | bool | ident | list_lit | list_comp
               | tuple_lit | construct
               | "(" , expr , ")" ) ,
-              { call_tail | field_tail | index_tail } ;
+              { call_tail | field_tail | index_tail | try_tail } ;
+(* `e?`, on the row `e` ends on: an Option's or a Result's value, or the
+   function returns its `None` or `Error`. *)
+try_tail    = "?" ;
 (* `xs[i]`: the `[` on the row the indexed expression ends on. Of a
    tuple, the index is an `int`, or `-` and an `int`: which part is
    taken is decided when the program is checked. *)
@@ -7295,8 +7572,9 @@ Notes that don't fall out of the grammar alone:
 - Two restrictions on a `value_stmt` are not expressible in the grammar
   and are checked by the parser instead, since every backend depends on
   both: every branch's `block` must **end in an expression**
-  (an `expr_stmt`, or a nested `value_stmt` that recursively ends in
-  one), and a `value_if`'s final `else` is **mandatory** — a binding
+  (an `expr_stmt`, a `return_stmt`, which leaves the function and so
+  needs to supply nothing, or a nested `value_stmt` that recursively
+  ends in one), and a `value_if`'s final `else` is **mandatory** — a binding
   cannot be left without a value when no condition holds. A `match_stmt`
   needs no such existence rule: it already requires at least one
   `case_clause`, and a subject matching none of them is a runtime error,
@@ -7343,8 +7621,14 @@ Notes that don't fall out of the grammar alone:
   lenient enough to recover in some of these cases, but both
   pretty-printers always emit the parentheses.
 - `additive`, `multiplicative`, `shift`, `bit_and`, `bit_xor`, `bit_or`,
-  `conjunction` and `disjunction` are left-associative; `power` is
-  right-associative.
+  `conjunction` and `disjunction` are left-associative; `power` and
+  `coalesce` are right-associative.
+- `try_tail`, `?`, is postfix and binds as a call does, so `f(x)?.name`
+  reads the field of what `f(x)?` gave and `-f(x)?` negates it. `??` is
+  read as one token: two `?` in a row are `(e?)?`, written with the
+  parentheses. Neither may be written inside a lambda, a comprehension,
+  a `while` condition, a `case` guard or a default value, and `?` not
+  outside a function (see "The `?` and `??` operators").
 - `call_tail` can repeat after any atom, so `f(1)(2)` parses (a call
   result can itself be called), even though no example in this document
   uses that. This chaining only applies to a `(` on the *same source row*

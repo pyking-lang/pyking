@@ -613,6 +613,15 @@ let rec sym_expr counter e =
       let t, counter = sym_type counter t in
       let s, counter = assign s counter in
       (EUpcast (i, e, t, s), counter)
+  | ETry (i, e, s) ->
+      let e, counter = sym_expr counter e in
+      let s, counter = assign s counter in
+      (ETry (i, e, s), counter)
+  | ECoalesce (i, l, r, s) ->
+      let l, counter = sym_expr counter l in
+      let r, counter = sym_expr counter r in
+      let s, counter = assign s counter in
+      (ECoalesce (i, l, r, s), counter)
 
 (** A call's arguments, each keeping the name it was written with.
     int -> [(String?, expr)] -> ([(String?, expr)], int) *)
@@ -991,6 +1000,8 @@ let rec high_expr e =
     | EMethod (_, obj, _, args, _) -> max (high_expr obj) (high_list high_expr (arg_exprs args))
     | ESuper (_, _, _, args, _) -> high_list high_expr (arg_exprs args)
     | EUpcast (_, e, t, _) -> max (high_expr e) (high_type t)
+    | ETry (_, e, _) -> high_expr e
+    | ECoalesce (_, l, r, _) -> max (high_expr l) (high_expr r)
   in
   max (expr_sym e) children
 

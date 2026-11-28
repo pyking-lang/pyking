@@ -85,6 +85,8 @@ let rec expression tmap e =
     | EMethod (i, obj, n, args, s) -> EMethod (i, go obj, n, List.map (fun (name, a) -> (name, go a)) args, s)
     | ESuper (i, c, n, args, s) -> ESuper (i, c, n, List.map (fun (name, a) -> (name, go a)) args, s)
     | EUpcast (i, e, t, s) -> EUpcast (i, go e, t, s)
+    | ETry (i, e, s) -> ETry (i, go e, s)
+    | ECoalesce (i, l, r, s) -> ECoalesce (i, go l, go r, s)
     | EListComp (i, element, clauses, s) ->
         EListComp
           ( i,

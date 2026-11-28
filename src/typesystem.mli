@@ -88,6 +88,9 @@ type resolution =
   | Object_eq of bool  (** `==` (true) or `!=` on objects: a call of `eq` *)
   | Class_named of string
       (** a class's constructor call or pattern: the class's canonical name *)
+  | Tried of typ
+      (** a `?`: what the function it is in returns where there is no
+          value -- an Option or a Result, by lower_try.ml *)
 
 and argument =
   | Direct of string * typ  (** a name in scope, used at this type *)
@@ -153,6 +156,9 @@ type store = {
   upcasts : typ IntMap.t;
       (* each expression whose object is seen as a supertype where it
          stands, and that supertype: elaborate.ml wraps it in an EUpcast *)
+  trying : expected;
+      (* what the function whose statement is being checked returns: what
+         a `?` there gives back its `None` or `Error` through *)
 }
 
 (** Type-checks one module -- or a whole one-file program, which is the

@@ -6,8 +6,10 @@
 ## first character is at position 0, and a character is a `Char`, as
 ## `s[k]` gives it. `upper`, `lower`, `trim` and
 ## `words` know the ASCII letters and the ASCII spaces only, so every
-## target answers alike. A String is read as a number by the builtins
-## `int` and `float`, and a number written as one by `string`.
+## target answers alike. A String is read as a number by the builtins:
+## `int(s)` and `float(s)`, which answer a default where it is none
+## (`int(s, -1)`), and `int_option(s)` and `float_option(s)`, which answer an
+## Option; a number is written as a String by the builtin `string`.
 #
 # The Pyking half of `text`. What the host provides is declared in
 # text_external.pyk beside this file and is in scope here unqualified --
@@ -242,6 +244,31 @@ public def find(s: String, part: String, start: Int = 0) -> Int:
         within(start, n)
     else:
         host_find(s, part, within(start, n))
+
+
+## The position `part` begins at, as an Option: `find` with no -1 to
+## check for.
+##
+## # Parameters
+## - `s`: the string to look in.
+## - `part`: what to look for.
+## - `start`: where to begin looking; 0, the start, by default. Below 0
+##   counts as 0.
+##
+## # Returns
+## `Some(position)`, or `None` if `part` is nowhere from `start` on.
+##
+## # Examples
+## ```pyking
+## import text
+## print(text.find_option("one two", "two"), text.find_option("one two", "three"))
+## ```
+## ```stdout
+## Some(4) None
+## ```
+public def find_option(s: String, part: String, start: Int = 0) -> Option(Int):
+    at = find(s, part, start)
+    if at < 0 then None else Some(at)
 
 
 ## Tells whether `part` appears anywhere in `s`.

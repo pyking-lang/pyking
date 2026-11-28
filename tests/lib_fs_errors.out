@@ -1,0 +1,14 @@
+Error(NotFound("not_here.txt"))
+true (none)
+Error(IsADirectory("."))
+Error(NotFound("missing_dir/out.txt"))
+Error(IsADirectory(".")) false
+Ok(()) true
+4 c
+make it first: not_here.txt
+no such file: a
+not allowed: b
+a directory, not a file: c
+not UTF-8 text: d
+fs.read_text: there is no filesystem here
+e: why

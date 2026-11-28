@@ -1,9 +1,6 @@
 # The fs library: `exists` before and after a write, and for a name
-# nothing has written.
-#
-# `exists` is the whole of the library's error handling: reading a file
-# that is not there is undefined (lib/fs/fs_external.pyk), so asking
-# first is how a program stays inside what Pyking can say.
+# nothing has written. What a read or a write answers where it fails is
+# lib_fs_errors.pyk's.
 
 import fs
 

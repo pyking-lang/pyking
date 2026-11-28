@@ -26,6 +26,6 @@ def prog_path():
     return _path.dirname(_path.abspath(_sys.argv[0]))
 
 
-def exit(code):
+def host_exit(code):
     _sys.stdout.flush()
     _sys.exit(code)

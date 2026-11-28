@@ -1,0 +1,12 @@
+# '?' on an Option returns None, which a function returning a Result
+# cannot: the message names result.ok_or, which gives None an error.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def find(xs: [Int]) -> Option(Int):
+    match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+def go(xs: [Int]) -> Result(Int, String):
+    Ok(find(xs)? + 1)

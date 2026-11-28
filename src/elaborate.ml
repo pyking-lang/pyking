@@ -23,9 +23,11 @@ module SSet = Set.Make (String)
 let marker = "__implicit__"
 
 (** Whether this name is one the pass made up rather than one the
-    program wrote. String -> Bool *)
+    program wrote -- lower_try.ml's included, which `program` runs
+    first. String -> Bool *)
 let rec generated_name name =
   is_for_element_name name || is_tuple_part_name name || marked name
+  || Lower_try.generated_name name
 
 and marked name =
   let width = String.length marker in
@@ -665,6 +667,10 @@ and expression_body e qmap work =
       | _ ->
           let func, work = go func work in
           (ECall (i, func, List.combine names given, s), work))
+  | ETry (i, _, _) | ECoalesce (i, _, _, _) ->
+      (* lower_try.ml makes both a `match` before elaborate.ml, so no
+         backend is ever given one. *)
+      raise (Invalid_argument (Printf.sprintf "%s:%d:%d: '?' or '??' reached %s" i.file i.row1 i.col1 "elaborate.ml"))
 
 (** A conversion member of a builtin set -- `dynarray::array(v)`, which
     `array(v)` of a DynArray resolved to -- as the set's list form
@@ -961,6 +967,9 @@ and statements stmts qmap work =
     `qmap` (docs/implicits.md, "Why one check is enough").
     resolution IntMap.t -> typ IntMap.t -> [stmt] -> ([stmt], typ IntMap.t) *)
 let program ?(start = 0) qmap tmap stmts =
+  (* `?` and `??` first: what they become is ordinary Pyking, which the
+     rest of this pass then reads as it reads anything else. *)
+  let stmts, tmap = Lower_try.program ~start qmap tmap stmts in
   check_no_rename_clash stmts;
   imports := List.filter (function SImport _ -> true | _ -> false) stmts;
   (* Past `start` too: one numbering spans every module of a program,

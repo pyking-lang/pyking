@@ -53,6 +53,8 @@ type token =
   | TokLineAmp of info (* '&' starting a line outside brackets: an address *)
   | TokDiv of info (* '/' user defined *)
   | TokPercent of info (* '%' (remainder) *)
+  | TokQuestion of info (* '?' after an Option or a Result: its value, or leave *)
+  | TokQuestionQuestion of info (* '??' (the value, or a default) *)
   | TokCaret of info (* '^' (power) *)
   | TokStarStar of info (* '**' (not an operator: `^` is power) *)
   | TokNotEq of info (* '!=' *)

@@ -1,0 +1,24 @@
+Ok(2) Error("odd: 3") Error("odd: 5")
+ordered(1, 4):
+  worked out left
+  worked out middle
+  worked out right
+Ok(4)
+ordered(1, 3):
+  worked out left
+  worked out middle
+Error("odd: 3")
+Ok(23) Error("odd: 3") Error("odd: 7") Ok(2) Error("odd: 3")
+Some([1, 102]) None None
+Ok(2) Error("odd: 3") Ok(0)
+Ok(true) Ok(false) Error("odd: 3")
+Ok(true) Ok(true) Error("odd: 3")
+Ok(6) Error("odd: 3") Error("odd: 5")
+Ok("zero") Ok("some") Error("odd: 3")
+Ok("big") Ok("small") Error("odd: 3")
+Ok(3) Error("odd: 3")
+Ok([1, 2, 3]) Error("odd: 3")
+Some(7) None
+Ok(3) Error("odd: 3") Ok(0)
+Ok(5) Error("odd: 3")
+Some((1, "a")) None None

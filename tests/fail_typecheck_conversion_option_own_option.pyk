@@ -1,0 +1,11 @@
+# A module declaring its own `Some` and `None` means its own, and these
+# are not an Option's, so there is no Option for int_option to answer.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+datatype Reading:
+    Some(value: Int, digits: Int)
+    None
+
+print(int_option("3"))

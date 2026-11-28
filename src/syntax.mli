@@ -118,6 +118,16 @@ type expr =
          extends or an interface it implements. Never written: made by
          elaborate.ml where the checker found one, and printed as expr
          alone. *)
+  | ETry of info * expr * int
+      (* expr? -- an Option's or a Result's value, or the enclosing
+         function returns its `None` or its `Error` (PYKING.md, "The `?`
+         and `??` operators"). The checker types it; lower_try.ml makes
+         it a value-form `match` before elaborate.ml, so no backend sees
+         one. *)
+  | ECoalesce of info * expr * expr * int
+      (* left ?? right -- an Option's or a Result's value, or `right`,
+         worked out only where there is none. Removed by lower_try.ml as
+         ETry is. *)
 
 (* The binary operators beside the arithmetic and comparison ones above.
    `and`, `or` and `not` keep how they were written, so `-t pyking`

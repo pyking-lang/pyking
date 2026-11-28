@@ -1,0 +1,121 @@
+# `?` takes an Option or a Result apart: its value, or the function it
+# is in returns the `None` or the `Error` at once. Every position a `?`
+# may stand in, and the order things are worked out in around it.
+
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd: " + string(n))
+
+def first(xs: [Int]) -> Option(Int):
+    match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+
+def noisy(label: String, n: Int) -> Int:
+    print("  worked out", label)
+    n
+
+def noisy_half(label: String, n: Int) -> Result(Int, String):
+    print("  worked out", label)
+    half(n)
+
+# A binding, and the value a body ends in.
+def quarter(n: Int) -> Result(Int, String):
+    h = half(n)?
+    Ok(half(h)?)
+
+# Inside a larger expression: what comes before it is worked out first,
+# and what comes after it only when there is a value.
+def ordered(a: Int, b: Int) -> Result(Int, String):
+    Ok(noisy("left", a) + noisy_half("middle", b)? + noisy("right", 1))
+
+# Two in one expression, and one inside another's operand.
+def both(a: Int, b: Int) -> Result(Int, String):
+    Ok(half(a)? * 10 + half(b)?)
+
+def nested(n: Int) -> Result(Int, String):
+    Ok(half(half(n)?)?)
+
+# An Option, in a call's argument and in a list.
+def heads(a: [Int], b: [Int]) -> Option([Int]):
+    Some([first(a)?, first(b)? + 100])
+
+# Only the branch that runs: an `if ... then ... else`, `and` and `or`.
+def chosen(c: Bool, n: Int) -> Result(Int, String):
+    Ok(if c then half(n)? else 0)
+
+def both_even(a: Int, b: Int) -> Result(Bool, String):
+    Ok(a > 0 and half(b)? > 0)
+
+def either(a: Bool, b: Int) -> Result(Bool, String):
+    Ok(a or half(b)? > 0)
+
+# A `let` expression, a `match` subject, an `if` condition, `return`.
+def let_bound(n: Int) -> Result(Int, String):
+    Ok(let h = half(n)? in h + half(h)?)
+
+def matched(n: Int) -> Result(String, String):
+    match half(n)?:
+        case 0: Ok("zero")
+        case _: Ok("some")
+
+def tested(n: Int) -> Result(String, String):
+    if half(n)? > 2:
+        return Ok("big")
+    Ok("small")
+
+def returned(n: Int) -> Result(Int, String):
+    return Ok(half(n)? + 1)
+
+# In a loop: a `for`'s body, a `loop`'s accumulator, its sequence.
+def halves(xs: [Int]) -> Result([Int], String):
+    found = loop out = [] for x in xs:
+        out + [half(x)?]
+    Ok(found)
+
+def total(xs: [Int]) -> Option(Int):
+    sum = loop acc = first(xs)? for x in xs:
+        acc + x
+    Some(sum)
+
+# Inside a branch of a value-form `if`, and of a `match`.
+def branchy(c: Bool, n: Int) -> Result(Int, String):
+    v = if c:
+        h = half(n)?
+        h + 1
+    else:
+        0
+    Ok(v)
+
+# A function whose result is worked out, not written.
+def unwritten(n):
+    Ok(half(n)? + half(n + 2)?)
+
+# A polymorphic one.
+def head_pair(xs: [a], ys: [b]) -> Option((a, b)):
+    x = match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+    y = match ys:
+        case []: None
+        case [y, ..rest]: Some(y)
+    Some((x?, y?))
+
+print(quarter(8), quarter(6), quarter(5))
+print("ordered(1, 4):")
+print(ordered(1, 4))
+print("ordered(1, 3):")
+print(ordered(1, 3))
+print(both(4, 6), both(3, 6), both(4, 7), nested(8), nested(6))
+print(heads([1], [2]), heads([], [2]), heads([1], []))
+print(chosen(true, 4), chosen(true, 3), chosen(false, 3))
+print(both_even(1, 4), both_even(-1, 3), both_even(1, 3))
+print(either(true, 3), either(false, 4), either(false, 3))
+print(let_bound(8), let_bound(6), let_bound(5))
+print(matched(0), matched(4), matched(3))
+print(tested(8), tested(4), tested(3))
+print(returned(4), returned(3))
+print(halves([2, 4, 6]), halves([2, 3, 6]))
+print(total([1, 2, 3]), total([]))
+print(branchy(true, 4), branchy(true, 3), branchy(false, 3))
+print(unwritten(4), unwritten(3))
+print(head_pair([1], ["a"]), head_pair([], ["a"]), head_pair([1], []))

@@ -1,0 +1,135 @@
+# A small configuration reader built from every new piece at once:
+# `text.find_option` to split a line, `int_option`, `float_option` and
+# `bool_option` to read its value, a datatype of the ways a line is
+# wrong, `?` passing those up through three functions, `result.map_error`
+# changing one error type into another before a `?`, and `??` chains
+# supplying what the file left out.
+import text
+import result
+import option
+import map
+
+datatype Value:
+    IntValue(Int)
+    FloatValue(Float)
+    BoolValue(Bool)
+    TextValue(String)
+
+datatype LineProblem:
+    NoEquals(String)
+    EmptyKey
+    Duplicate(String)
+
+datatype ConfigProblem:
+    AtLine(line: Int, problem: LineProblem)
+    Missing(String)
+    WrongKind(key: String, wanted: String)
+
+def classify(raw: String) -> Value:
+    s = text.trim(raw)
+    # The first conversion that has an answer: an Int before a Float,
+    # since "3" is both, and a Bool before the text it is otherwise.
+    match int_option(s):
+        case Some(n): return IntValue(n)
+        case None: ()
+    match float_option(s):
+        case Some(x): return FloatValue(x)
+        case None: ()
+    match bool_option(s):
+        case Some(b): BoolValue(b)
+        case None: TextValue(s)
+
+def split_line(line: String) -> Result((String, String), LineProblem):
+    at = result.ok_or(text.find_option(line, "="), NoEquals(line))?
+    key = text.trim(text.slice(line, 0, at))
+    if key == "":
+        return Error(EmptyKey)
+    Ok((key, text.slice(line, at + 1, len(line))))
+
+def strip_comment(line: String) -> String:
+    match text.find_option(line, "#"):
+        case Some(at): text.slice(line, 0, at)
+        case None: line
+
+def read_config(source: String) -> Result(Map(String, Value), ConfigProblem):
+    numbered = loop (n, acc) = (1, []) for line in text.lines(source):
+        (n + 1, acc + [(n, strip_comment(line))])
+    (_, lines) = numbered
+    empty: Map(String, Value) = map()
+    found = loop seen = empty for (n, line) in lines:
+        if text.trim(line) == "":
+            seen
+        else:
+            (key, raw) = result.map_error(lam p. AtLine(n, p), split_line(line))?
+            if has(seen, key):
+                return Error(AtLine(n, Duplicate(key)))
+            map.insert(seen, key, classify(raw))
+    Ok(found)
+
+# Typed getters: a missing key and a key of the wrong kind are told
+# apart, and the Option forms drop why.
+def get_int(c: Map(String, Value), key: String) -> Result(Int, ConfigProblem):
+    match result.ok_or(map.lookup(c, key), Missing(key))?:
+        case IntValue(n): Ok(n)
+        case _: Error(WrongKind(key, "an Int"))
+
+def get_number(c: Map(String, Value), key: String) -> Result(Float, ConfigProblem):
+    match result.ok_or(map.lookup(c, key), Missing(key))?:
+        case IntValue(n): Ok(float(n))
+        case FloatValue(x): Ok(x)
+        case _: Error(WrongKind(key, "a number"))
+
+def get_flag(c: Map(String, Value), key: String) -> Option(Bool):
+    match map.lookup(c, key)?:
+        case BoolValue(b): Some(b)
+        case _: None
+
+def describe(p: ConfigProblem) -> String:
+    match p:
+        case AtLine(n, NoEquals(line)): "line " + string(n) + ": no '=' in '" + line + "'"
+        case AtLine(n, EmptyKey): "line " + string(n) + ": nothing before '='"
+        case AtLine(n, Duplicate(key)): "line " + string(n) + ": '" + key + "' again"
+        case Missing(key): "no '" + key + "'"
+        case WrongKind(key, wanted): "'" + key + "' is not " + wanted
+
+# Everything a server needs, or the first thing that is wrong.
+def server(source: String) -> Result(String, ConfigProblem):
+    c = read_config(source)?
+    port = get_int(c, "port")?
+    ratio = get_number(c, "ratio") ?? 0.5
+    workers = get_int(c, "workers") ?? get_int(c, "cpus") ?? 1
+    verbose = get_flag(c, "verbose") ?? false
+    name = match map.lookup(c, "name") ?? TextValue("anonymous"):
+        case TextValue(s): s
+        case other: string(other)
+    Ok(name + " on " + string(port) + ", ratio " + string(ratio) + ", " + string(workers) + " workers, verbose " + string(verbose))
+
+def show(source: String):
+    match server(source):
+        case Ok(s): print("ok:", s)
+        case Error(p): print("refused:", describe(p))
+
+show("port = 8080\nratio = 0.25\nworkers = 4\nverbose = true\nname = web")
+show("# only what is needed\nport=80   # the usual one\n\n")
+show("port = 80\ncpus = 2\nratio = 3")
+show("port = 80\nworkers = many\ncpus = 8\nverbose = yes")
+show("port = eighty")
+show("ratio = 1.0")
+show("port = 1\nport = 2")
+show("port = 1\njust words")
+show("port = 1\n = 3")
+show("port = 1\nratio = true")
+show("name = 12\nport = -0")
+show("port = 1 = 2")
+
+# The same reader answering an Option where the reason is not wanted.
+def port_only(source: String) -> Option(Int):
+    c = result.ok(read_config(source))?
+    result.ok(get_int(c, "port"))
+
+print(port_only("port = 9"), port_only("port = x"), port_only("oops"), port_only(""))
+print(option.values([port_only("port = 1"), port_only("x"), port_only("port=3")]))
+
+# Every value kind, and where each conversion gives up.
+for raw in ["42", " -7 ", "2.5", "1e3", "true", "false", "True", "0x10", "", "  ", "4.", ".5", "-", "nan"]:
+    print("[" + raw + "] ->", classify(raw))

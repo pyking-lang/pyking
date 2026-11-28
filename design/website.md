@@ -526,9 +526,19 @@ The pages, in order, with their section headings:
   patterns.
 - Or-patterns, `as` and guards.
 - Exhaustiveness: what is checked and the error message.
-- `Option` and `Result`: the builtin datatypes and the idioms for them.
 
-**8.11 Objects** *(use objects)*
+**8.11 Error handling**
+- No exceptions: the four ways a failure is met (a default, `Option`,
+  `Result`, `panic`), in a table.
+- `Option` and `Result`: the builtin datatypes and their libraries.
+- The `?` and `??` operators, and their rules.
+- Defaults, `_option` and `_result`: the library convention, the
+  conversions' default argument, and `int_option` and the other
+  conversions answering an Option.
+- `panic` and runtime errors; `unwrap` and `expect`.
+- Which to use.
+
+**8.12 Objects** *(use objects)*
 - Classes: fields, `__init__` (to check the name), methods and `self`.
 - Inheritance: one parent, overriding, and `super`.
 - Abstract classes.
@@ -537,7 +547,7 @@ The pages, in order, with their section headings:
 - Classes and the type checker (subtyping, where allowed).
 - How objects mix with datatypes and modules.
 
-**8.12 Types and type inference**
+**8.13 Types and type inference**
 - The types (a table: basic, collections, function types, tuples,
   datatypes, classes, `Ptr`).
 - Annotations: where they may be written.
@@ -547,13 +557,13 @@ The pages, in order, with their section headings:
 - What is checked, and what is not.
 - Reading type error messages (two or three annotated examples).
 
-**8.13 Overloading and implicits** *(advanced)*
+**8.14 Overloading and implicits** *(advanced)*
 - Static overloading (`def int::leq`), and how a call is resolved.
 - Ambiguity errors and how to fix them.
 - Implicit parameters: declaring, supplying and resolving.
 - Public implicits across modules.
 
-**8.14 Modules**
+**8.15 Modules**
 - One file is one module.
 - Nothing exported by default; `public`.
 - What a module may export.
@@ -565,14 +575,14 @@ The pages, in order, with their section headings:
 - External modules: implemented in a target language (linking to
   Compiler targets).
 
-**8.15 Builtins and I/O**
+**8.16 Builtins and I/O**
 - The builtin functions: `print`, `debug`, `range`, `len`, `string`,
   `int`, … as a table with types.
 - `print` versus `debug`, and `--release`.
 - The prelude: what is in scope without importing.
 - Pointers to the libraries for I/O (`io`, `sys`, `fs`).
 
-**8.16 Warnings**
+**8.17 Warnings**
 - What is reported.
 - The `-W` flags, and `-Werror`.
 - Silencing a warning (`_name`).
@@ -802,7 +812,7 @@ without Pyking".
   chooses what the Help tab shows; the left menu ignores it.
 - **Language reference, Pyking vs. other languages, and Grammar.** `PYKING.md` stays the one source
   for the language, as CLAUDE.md requires. Reorganize it so its `##`
-  headings are the reference pages 8.1–8.16 plus a "Grammar" part, and
+  headings are the reference pages 8.1–8.17 plus a "Grammar" part, and
   have `help.py` split it at those headings into
   `documentation/language/*.md` and `documentation/grammar.md`. The
   alternative is one source file per page under `sitesrc/` with

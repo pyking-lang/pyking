@@ -1,0 +1,15 @@
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd")
+
+def quarter(n: Int) -> Result(Int, String):
+    Ok(half(half(n)?)?)
+
+quarter(8)
+quarter(6)
+half(3) ?? 7
+y = half(4) ?? 0
+y + 1
+int("x", -1)
+int("0", -1)
+x = half(4)?
+print(half(2) ?? 9)

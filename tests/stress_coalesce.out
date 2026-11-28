@@ -1,0 +1,55 @@
+chain:
+   a
+   b
+   c
+3
+chain, all empty:
+   a
+   b
+   last
+9
+an Option of an Option:
+   x
+   z
+2
+   x
+   y
+   z
+2
+   x
+7
+pick:
+   first
+Some(1)
+   first
+   second
+Some(200)
+   first
+   second
+None
+Some(2) None None
+Some("got 3") None Some("got 1")
+layered:
+Ok(1) Ok(2) Ok(3) Error("bad: z")
+conversions:
+13 8
+4.0 true B
+2 -1 0
+precedence:
+3 10 10
+true false true
+6 3 -5 3 [3, 0]
+3+0=3
+total:
+   default for x
+   default for 
+206
+mixed:
+   left
+   right
+Some(14)
+   left
+   right
+Some(10)
+   left
+None

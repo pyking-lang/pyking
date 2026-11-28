@@ -1,0 +1,10 @@
+# '?' on a Result returns its Error, which a function returning an
+# Option has no room for: the message names result.ok.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def parse(s: String) -> Result(Int, String):
+    if s == "1" then Ok(1) else Error("not one")
+def go(s: String) -> Option(Int):
+    Some(parse(s)? + 1)

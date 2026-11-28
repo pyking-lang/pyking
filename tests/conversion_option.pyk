@@ -1,0 +1,40 @@
+# int_option, float_option, bool_option and char_option answer the conversion in an
+# Option: Some where there is an answer -- a real 0, NaN, false or '\0'
+# included -- and None where there is none.
+
+print(int_option("42"), int_option("x"), int_option(""), int_option("+"), int_option("-"))
+print(int_option("0"), int_option("-0"), int_option("+00"), int_option("0x1"), int_option(" 0"))
+print(int_option("99999999999"), int_option(2.9), int_option(-0.5), int_option(0.0 / 0.0), int_option(1.0e30))
+print(int_option(true), int_option('A'), int_option(7))
+print(float_option("2.5"), float_option("nan"), float_option("x"), float_option(3), float_option(1.5))
+print(bool_option("true"), bool_option("false"), bool_option("yes"), bool_option(""))
+print(bool_option(1), bool_option(0), bool_option(2), bool_option(1.0), bool_option(0.5), bool_option(false))
+print(char_option(65), char_option(0), char_option(-1), char_option(1114112))
+print(char_option("hi"), char_option(""), char_option('z'))
+
+# With `?` and `??`, and taken apart by `match`.
+def add(a: String, b: String) -> Option(Int):
+    Some(int_option(a)? + int_option(b)?)
+
+print(add("1", "2"), add("1", "two"), int_option("x") ?? -1, float_option("2.0") ?? 0.0)
+
+def describe(s: String) -> String:
+    match int_option(s):
+        case Some(n): "the number " + string(n)
+        case None: "not a number: " + s
+
+print(describe("12"), describe("twelve"))
+
+# The argument is worked out once, and before anything after it.
+def noisy(s: String) -> String:
+    print("  reading", s)
+    s
+
+print(int_option(noisy("5")), bool_option(noisy("no")))
+
+# A definition of the same name is the program's own, not the builtin.
+def check(s: String) -> Bool:
+    def int_option(t: String) -> Int: len(t)
+    int_option(s) == 3
+
+print(check("abc"))

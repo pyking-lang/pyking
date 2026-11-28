@@ -44,7 +44,7 @@ public final class SysExternal {
         }
     }
 
-    public static void exit(int code) {
+    public static void host_exit(int code) {
         System.out.flush();
         System.exit(code);
     }

@@ -1,0 +1,11 @@
+# '??' becomes a 'match', which no statement inside a lambda can hold:
+# the message names option.unwrap_or, which can.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def find(xs: [Int]) -> Option(Int):
+    match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+print(fmap(lam xs. find(xs) ?? 0, [[1], []]))

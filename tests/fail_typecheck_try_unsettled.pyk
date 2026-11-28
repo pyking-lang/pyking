@@ -1,0 +1,9 @@
+# '?' must know whether it takes apart an Option or a Result, and an
+# unannotated parameter does not say.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def go(o) -> Option(Int):
+    Some(o? + 1)
+print(go(Some(1)))

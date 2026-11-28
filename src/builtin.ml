@@ -11,7 +11,10 @@
     what they answer with. The conversions `string`, `int`, `float` and
     `bool` are four of those, and the rules for reading a String and
     truncating a Float are stated here, since every backend implements
-    them the same way.
+    them the same way. `int_option`, `float_option`, `bool_option` and
+    `char_option` answer the same in an Option, `None` where there is no
+    answer; lower_try.ml makes each a test before anything else reads
+    the program, so the interpreter and the backends never see them.
 
     Two things are deliberately not here, because neither can be said
     without a type or a value: which argument types a builtin accepts is
@@ -306,47 +309,94 @@ let all =
     {
       name = "float";
       min_args = 1;
-      max_args = Some 1;
+      max_args = Some 2;
       crosses_host = false;
       doc =
         "Answer the argument as a Float: an Int exactly for a magnitude \
          below 2^53 and as the nearest double above it, a Bool as 1.0 or \
          0.0, a Float as itself, a Char as its code point, and a String read \
-         by `parse_float` -- NaN where it is not a number. Pyking converts nothing on its own, so \
-         this and `int` are the only way an Int and a Float meet.";
+         by `parse_float` -- NaN where it is not a number, or the second \
+         argument where one is given: `float(s, 0.0)`. Pyking converts \
+         nothing on its own, so this and `int` are the only way an Int and \
+         a Float meet. `float_option` answers an Option instead.";
     };
     {
       name = "int";
       min_args = 1;
-      max_args = Some 1;
+      max_args = Some 2;
       crosses_host = false;
       doc =
         "Answer the argument as an Int: a Float truncated toward zero -- the \
          rounding `/` already does -- a Bool as 1 or 0, an Int as itself, \
          a Char as its code point, and a String read by `parse_int`. Where there is no Int to answer \
          -- a String that is not one, a NaN, an infinity, a value outside \
-         the signed 32-bit range -- it is 0.";
+         the signed 32-bit range -- it is 0, or the second argument where \
+         one is given: `int(s, -1)`. `int_option` answers an Option instead.";
     };
     {
       name = "bool";
       min_args = 1;
-      max_args = Some 1;
+      max_args = Some 2;
       crosses_host = false;
       doc =
         "Answer the argument as a Bool: true for the String \"true\", the \
          Int 1, the Float 1.0 and every Char but '\\0', a Bool as itself, \
-         and false for anything else.";
+         and false for anything else. With a second argument, a String \
+         other than \"true\" and \"false\", an Int other than 1 and 0, and \
+         a Float other than 1.0 and 0.0 answer it instead. `bool_option` \
+         answers an Option.";
     };
     {
       name = "char";
       min_args = 1;
-      max_args = Some 1;
+      max_args = Some 2;
       crosses_host = false;
       doc =
         "Answer the argument as a Char: the Char whose code point an Int \
          is, the first character of a String, a Char as itself. Where \
          there is none -- an Int that is no code point, an empty String \
-         -- it is '\\0'.";
+         -- it is '\\0', or the second argument where one is given. \
+         `char_option` answers an Option instead.";
+    };
+    {
+      name = "int_option";
+      min_args = 1;
+      max_args = Some 1;
+      crosses_host = false;
+      doc =
+        "Answer the argument as `int` reads it, in an Option: `Some(n)`, or \
+         `None` where `int` has no Int to answer -- a String that is not \
+         one, a NaN, an infinity, a value outside the signed 32-bit range. \
+         `int_option(\"0\")` is `Some(0)`.";
+    };
+    {
+      name = "float_option";
+      min_args = 1;
+      max_args = Some 1;
+      crosses_host = false;
+      doc =
+        "Answer the argument as `float` reads it, in an Option: `Some(x)`, \
+         or `None` for a String that is not a number. `float_option(\"nan\")` \
+         is `Some(nan)`.";
+    };
+    {
+      name = "bool_option";
+      min_args = 1;
+      max_args = Some 1;
+      crosses_host = false;
+      doc =
+        "Answer the argument as a Bool, in an Option: `Some(true)` for \
+         \"true\", 1 and 1.0, `Some(false)` for \"false\", 0 and 0.0, and \
+         `None` for any other String, Int or Float.";
+    };
+    {
+      name = "char_option";
+      min_args = 1;
+      max_args = Some 1;
+      crosses_host = false;
+      doc =
+        "Answer the argument as `char` reads it, in an Option: `Some(c)`, or \
+         `None` for an Int that is no code point and for an empty String.";
     };
   ]
 
@@ -427,10 +477,13 @@ let writers = [ "push"; "pop"; "insert"; "remove"; "clear"; "discard"; "view"; "
 
 (** The builtins younger than the programs and libraries that use the
     name for something of their own -- tinyweb's `push` and `remove`,
-    `color.same`, the collection libraries' `copy` -- so a module's own
-    definition or import of the name
-    is allowed, and then means itself there. [string] *)
-let yielding = [ "same"; "get"; "has"; "keys"; "values"; "items"; "panic"; "copy" ] @ writers
+    `color.same`, the collection libraries' `copy`, and `int_option` and
+    the other conversions answering an Option -- so a module's own
+    definition or import of the name is allowed, and then means itself
+    there. [string] *)
+let yielding =
+  [ "same"; "get"; "has"; "keys"; "values"; "items"; "panic"; "copy"; "int_option"; "float_option"; "bool_option"; "char_option" ]
+  @ writers
 
 (** The plain names the members of the builtin overload sets compile to.
     [string] *)

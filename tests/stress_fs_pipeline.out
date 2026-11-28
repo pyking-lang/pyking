@@ -1,0 +1,21 @@
+true Ok(())
+true true
+true
+true
+true
+true
+ok: 2 files
+stress_a.txt: 3 numbers, total 6, smallest 1
+stress_b.txt: 2 numbers, total 5, smallest -5
+
+failed: a data file: no such file: stress_missing.txt
+failed: stress_bad.txt:2: not a number: 'two'
+failed: stress_empty.txt has no numbers
+failed: the index: no such file: stress_no_index.txt
+failed: the report: no such file: stress_no_dir/report.txt
+failed: the report: a directory, not a file: .
+Some(6) Some(5) None None
+6 -2
+6 4 100
+Ok(2) d
+stopped: no such file: stress_no_dir/f.txt | e: e g: -

@@ -1,0 +1,11 @@
+Pyking REPL.  :help for commands, :quit to leave.
+> Some(12) : Option(Int)
+> None : Option(Int)
+> > 6 : Int
+> Some(nan) : Option(Float)
+> Some(false) : Option(Bool)
+> None : Option(Char)
+> '<repl>' 1:16-1:17 Type error: 'int_option' answers None where there
+  is no answer, so it takes no default; 'int(x, default)' answers a
+  default instead
+> 

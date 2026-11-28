@@ -1,0 +1,113 @@
+# A pipeline over files: an index file names data files, each holding
+# numbers, one per line. Every layer has its own error type, and
+# `result.map_error` wraps the one below before `?` passes it on, so a
+# missing file deep down arrives at the top still saying which file it
+# was. Defaults (`fs.read_text(path, d)`, `int(s, d)`, `??`) stand where
+# a failure does not matter.
+use mutation
+import fs
+import text
+import result
+
+datatype DataProblem:
+    Unreadable(fs.FsError)
+    BadNumber(file: String, line: Int, text: String)
+    Empty(String)
+
+datatype RunProblem:
+    InIndex(fs.FsError)
+    InData(DataProblem)
+    Unwritable(fs.FsError)
+
+def explain(p: RunProblem) -> String:
+    match p:
+        case InIndex(e): "the index: " + fs.message(e)
+        case InData(Unreadable(e)): "a data file: " + fs.message(e)
+        case InData(BadNumber(f, n, t)): f + ":" + string(n) + ": not a number: '" + t + "'"
+        case InData(Empty(f)): f + " has no numbers"
+        case Unwritable(e): "the report: " + fs.message(e)
+
+def numbers(path: String) -> Result([Int], DataProblem):
+    content = result.map_error(lam e. Unreadable(e), fs.read_text_result(path))?
+    found = loop (n, acc) = (1, []) for line in text.lines(content):
+        t = text.trim(line)
+        if t == "" or text.starts_with(t, "#"):
+            (n + 1, acc)
+        else:
+            v = result.ok_or(int_option(t), BadNumber(path, n, t))?
+            (n + 1, acc + [v])
+    (_, xs) = found
+    if xs == []:
+        return Error(Empty(path))
+    Ok(xs)
+
+def summary(path: String) -> Result((Int, Int, Int), DataProblem):
+    xs = numbers(path)?
+    total = loop acc = 0 for x in xs:
+        acc + x
+    smallest = loop m = xs[0] for x in xs:
+        if x < m then x else m
+    Ok((len(xs), total, smallest))
+
+def run(index: String, report: String) -> Result(Int, RunProblem):
+    listing = result.map_error(lam e. InIndex(e), fs.read_text_result(index))?
+    var out = ""
+    var files = 0
+    for name in text.lines(listing):
+        if text.trim(name) != "":
+            (count, total, smallest) = result.map_error(lam d. InData(d), summary(text.trim(name)))?
+            out += name + ": " + string(count) + " numbers, total " + string(total) + ", smallest " + string(smallest) + "\n"
+            files += 1
+    result.map_error(lam e. Unwritable(e), fs.write_text_result(report, out))?
+    Ok(files)
+
+def attempt(index: String, report: String):
+    match run(index, report):
+        case Ok(n):
+            print("ok:", n, "files")
+            print(fs.read_text(report, "(no report)"))
+        case Error(p): print("failed:", explain(p))
+
+# The files, written through both forms; a write's Bool and `()` checked.
+print(fs.write_text("stress_a.txt", "1\n2\n# a comment\n\n3\n"), fs.write_text_result("stress_b.txt", "-5\n10\r\n"))
+print(fs.write_text("stress_bad.txt", "1\ntwo\n3"), fs.write_text("stress_empty.txt", "# nothing\n\n"))
+print(fs.write_text("stress_index1.txt", "stress_a.txt\nstress_b.txt\n"))
+print(fs.write_text("stress_index2.txt", "stress_a.txt\nstress_missing.txt\nstress_b.txt"))
+print(fs.write_text("stress_index3.txt", "stress_b.txt\nstress_bad.txt"))
+print(fs.write_text("stress_index4.txt", "stress_empty.txt"))
+
+attempt("stress_index1.txt", "stress_report.txt")
+attempt("stress_index2.txt", "stress_report.txt")
+attempt("stress_index3.txt", "stress_report.txt")
+attempt("stress_index4.txt", "stress_report.txt")
+attempt("stress_no_index.txt", "stress_report.txt")
+attempt("stress_index1.txt", "stress_no_dir/report.txt")
+attempt("stress_index1.txt", ".")
+
+# The Option view of the same: only whether, not why.
+def total_of(path: String) -> Option(Int):
+    (_, total, _) = result.ok(summary(path))?
+    Some(total)
+
+print(total_of("stress_a.txt"), total_of("stress_b.txt"), total_of("stress_bad.txt"), total_of("nowhere.txt"))
+print((total_of("stress_a.txt") ?? 0) + (total_of("stress_bad.txt") ?? 0), (total_of("nowhere.txt") ?? -1) * 2)
+
+# Defaults all the way: a missing file reads as its default, and
+# each line as its number or 0.
+def lenient(path: String) -> Int:
+    loop acc = 0 for line in text.lines(fs.read_text(path, "100\n")):
+        acc + int(text.trim(line), 0)
+
+print(lenient("stress_a.txt"), lenient("stress_bad.txt"), lenient("nowhere.txt"))
+
+# A `?` on a write's `()`, and a write whose result is matched.
+def save_all(pairs: [(String, String)]) -> Result(Int, fs.FsError):
+    count = loop n = 0 for (path, body) in pairs:
+        fs.write_text_result(path, body)?
+        n + 1
+    Ok(count)
+
+print(save_all([("stress_c.txt", "c"), ("stress_d.txt", "d")]), fs.read_text("stress_d.txt"))
+match save_all([("stress_e.txt", "e"), ("stress_no_dir/f.txt", "f"), ("stress_g.txt", "g")]):
+    case Ok(n): print("saved", n)
+    case Error(problem): print("stopped:", fs.message(problem), "| e:", fs.read_text("stress_e.txt", "-"), "g:", fs.read_text("stress_g.txt", "-"))

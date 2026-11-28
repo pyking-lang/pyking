@@ -442,12 +442,20 @@ let clamp n = if n < 0 then 0 else n * 2
 
 A `return` anywhere else has no OCaml spelling as a value — inside a
 loop whose value is wanted where it stands, inside an `if` run for what
-it does with statements after it, or with unreachable statements after
-it — so control leaves by exception instead. The body
+it does with statements after it, inside a branch of a value-form `if`
+or `match` (`x = if c: ...`), or with unreachable statements after it —
+so control leaves by exception instead. A value-form branch is
+translated in a position of its own, `Value`: its last expression is
+the branch's value, as a body's is the function's, but a `return`
+inside it is not, and taking it for one would bind `x` to what should
+have been returned (`tests/return_in_value_branch.pyk`). The body
 is translated a second time with an **escape** in scope: a cell for the
 value and a local exception for the control. The exception carries
 nothing, so OCaml needs no type written for it, and infers the cell's
-from what is put there.
+from what is put there. Each `def` has an escape of its own: a `def`
+nested in another starts with none in scope, so a `return` in it -- or
+a `?`, which is lowered to one -- leaves the nested `def` and never the
+one around it (`tests/stress_try_nested.pyk`).
 
 ```pyking
 def described(n:Int) -> String:
@@ -1299,7 +1307,7 @@ resolves to *that* one and fails to compile — and only once the other
 module's `.cmi` is there, so it can compile on a first build and break
 on a second, or break only when a program happens to import both.
 `Stdlib.Sys.argv` is unambiguous, and `lib/sys/sys_external.ml` and
-`lib/fs/fs.ml` are written that way throughout; `Array`, `List` and
+`lib/fs/fs_external.ml` are written that way throughout; `Array`, `List` and
 `String` are shadowable in exactly the same way.
 
 Build it in the directory the output is in. Passing `-I <dir>` and an

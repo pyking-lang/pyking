@@ -1,0 +1,67 @@
+Some('x') None A ?
+[Some(10), None, Some(-3), None, None, Some(7)]
+[10, -3, 7] Some(1)
+Some(6.5) None
+4 ["-3", "007", "10", "x", "4.5", ""]
+[20, -6, 14]
+[("true", true), ("false", false)]
+['H', 'i', '!']
+int below float: 1 < 1.5
+int above float: 2 >= 2.0
+only one
+only one
+neither
+Some(2) Some(true) None
+Some(12.0) Some(1) Some(65)
+Some(411) Some(0.5)
+int Some(5), float None, bool Some(false)
+int_option(+5) = Some(5)
+int_option(-0) = Some(0)
+int_option(00) = Some(0)
+int_option(1_000) = None
+int_option(1,000) = None
+int_option(١٢) = None
+int_option(5 ) = None
+int_option(\t5) = None
+int_option(--5) = None
+int_option(+-5) = None
+int_option(2147483648) = None
+int_option(-2147483649) = None
+float_option(1.) = None
+float_option(-.5) = None
+float_option(1e) = None
+float_option(1e+2) = Some(100.0)
+float_option(1E-2) = Some(0.01)
+float_option(+inf) = Some(inf)
+float_option(-inf) = Some(-inf)
+float_option(-Infinity) = None
+float_option(NaN) = None
+float_option(-nan) = None
+float_option(0x1p3) = None
+float_option(.) = None
+float_option(1.5e300) = Some(1.5e300)
+int_option(0.0) = Some(0)
+int_option(-0.0) = Some(0)
+int_option(0.999) = Some(0)
+int_option(-0.999) = Some(0)
+int_option(2147483647.0) = Some(2147483647)
+int_option(-2147483648.0) = Some(-2147483648)
+int_option(2147483648.0) = None
+int_option(-2147483649.0) = None
+int_option(2147483647.9) = Some(2147483647)
+bool_option(-1) = None bool_option(-0.5) = None
+bool_option(0) = Some(false) bool_option(0.0) = Some(false)
+bool_option(1) = Some(true) bool_option(0.5) = None
+bool_option(2) = None bool_option(1.0) = Some(true)
+bool_option(10) = None bool_option(5.0) = None
+bool_option(-10) = None bool_option(-5.0) = None
+char(0, '?') is code 0
+char(127, '?') is code 127
+char(128, '?') is code 128
+char(55295, '?') is code 55295
+char(55296, '?') is the default
+char(57343, '?') is the default
+char(57344, '?') is code 57344
+char(1114111, '?') is code 1114111
+char(1114112, '?') is the default
+Some(15) Some(0) None None

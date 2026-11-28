@@ -1,0 +1,24 @@
+# What fs answers where it fails. The plain functions answer a default
+# -- "" for a read unless another is given, false for a write -- and
+# the `_result` ones a Result whose Error says why, the same on every
+# target. `.` is the directory the program runs in, which is no file.
+
+import fs
+
+print(fs.read_text_result("not_here.txt"))
+print(fs.read_text("not_here.txt") == "", fs.read_text("not_here.txt", "(none)"))
+print(fs.read_text_result("."))
+print(fs.write_text_result("missing_dir/out.txt", "x"))
+print(fs.write_text_result(".", "x"), fs.write_text(".", "x"))
+
+# A write that works, and a line end kept as written.
+print(fs.write_text_result("lines.txt", "a\r\nb"), fs.write_text("again.txt", "c"))
+print(len(fs.read_text("lines.txt")), fs.read_text("again.txt"))
+
+match fs.read_text_result("not_here.txt"):
+    case Ok(text): print(text)
+    case Error(fs.NotFound(path)): print("make it first:", path)
+    case Error(problem): print(fs.message(problem))
+
+for problem in [fs.NotFound("a"), fs.PermissionDenied("b"), fs.IsADirectory("c"), fs.InvalidUtf8("d"), fs.Unsupported("read_text"), fs.Other("e", "why")]:
+    print(fs.message(problem))

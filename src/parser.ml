@@ -355,6 +355,10 @@ and parse_call_tail eof e tokens =
       | None -> ());
       check_argument_shape args;
       parse_call_tail eof (ECall (call_info, e, args, 0)) rest
+  | TokQuestion q :: rest when q.row1 = (expr_info e).row2 ->
+      (* `e?`: postfix, so it binds as a call does -- `f(x)?.name`,
+         `-f(x)?` -- and on the row its operand ends on. *)
+      parse_call_tail eof (ETry (combine_info (expr_info e) q, e, 0)) rest
   | _ -> (e, tokens)
 
 (** Parses comma-separated call arguments up to and including ')'. An
@@ -557,6 +561,19 @@ and parse_xor eof tokens =
       | TokXor _ -> Some (fun l r i -> EBinary (i, BXor, l, r, 0))
       | _ -> None)
     eof tokens
+
+(** Parses `??`: tighter than a comparison, so `d ?? 0 > 5` compares
+    the value, and looser than arithmetic and the bitwise operators, so
+    `x ?? n + 1` defaults to `n + 1`. Right-associative, as Swift's is:
+    `a ?? b ?? c` tries `a`, then `b`, then takes `c`.
+    info -> [token] -> (expr, [token]) *)
+and parse_coalesce eof tokens =
+  let left, rest = parse_bit_or eof tokens in
+  match rest with
+  | TokQuestionQuestion _ :: rest ->
+      let right, rest = parse_coalesce eof rest in
+      (ECoalesce (combine_info (expr_info left) (expr_info right), left, right, 0), rest)
+  | _ -> (left, rest)
 
 (** Parses `|`, left-associative. The bitwise operators bind tighter
     than a comparison, as Python's do, so `flags & 4 == 4` is
@@ -791,9 +808,9 @@ and parse_if_stmt_tail eof if_info cond colon_info tokens =
 (** Parses a comparison operator; comparisons do not chain.
     info -> [token] -> (expr, [token]) *)
 and parse_comparison eof tokens =
-  let left, rest = parse_bit_or eof tokens in
+  let left, rest = parse_coalesce eof tokens in
   let span right = combine_info (expr_info left) (expr_info right) in
-  let operand rest = parse_bit_or eof rest in
+  let operand rest = parse_coalesce eof rest in
   let built, rest =
     match rest with
     | TokLessThan _ :: rest ->
@@ -2176,14 +2193,16 @@ and check_value_stmt stmt =
         cases
   | _ -> ()
 
-(** Raises Parse_error unless stmts ends in an expression statement or a
-    nested if/match that recursively does. [stmt] -> info -> () *)
+(** Raises Parse_error unless stmts ends in an expression statement, a
+    `return` (which leaves the function, so the branch needs no value),
+    or a nested if/match that recursively does. [stmt] -> info -> () *)
 and check_value_block stmts i =
   let message =
-    "every branch of a value-form 'if'/'match' must end in an expression"
+    "every branch of a value-form 'if'/'match' must end in an expression \
+     or a 'return'"
   in
   match List.rev stmts with
-  | SExprStmt _ :: _ -> ()
+  | (SExprStmt _ | SReturn _ | SReturnStmt _) :: _ -> ()
   | ((SIf _ | SMatch _) as nested) :: _ -> check_value_stmt nested
   | last :: _ -> raise (Parse_error (stmt_info last, message))
   | [] -> raise (Parse_error (i, message))
@@ -3956,12 +3975,90 @@ let check_features enabled stmts =
         | _ -> ())
       () stmts
 
+(** Where a `?` or a `??` stands: in a function's body, where both may
+    be written; outside every function, where `?` has nothing to return
+    from; or inside something whose expressions cannot be made
+    statements -- lower_try.ml rewrites both into a `match`, which needs
+    a statement to stand before (PYKING.md, "The `?` and `??`
+    operators"). *)
+type try_place = In_function | At_top | Inside of string
+
+(** Raises Parse_error at the first `?` or `??` written where it cannot
+    stand. [stmt] -> () *)
+let check_try_places stmts =
+  let rec visit place node =
+    match node with
+    | Walk.NExpr (ETry (i, e, _)) ->
+        (match place with
+        | In_function -> ()
+        | At_top ->
+            raise
+              (Parse_error
+                 ( i,
+                   "'?' returns from the function it is in, and this is \
+                    outside every function. Here, give a default with '??', \
+                    or take the value apart with 'match'" ))
+        | Inside what ->
+            raise
+              (Parse_error
+                 ( i,
+                   Printf.sprintf
+                     "'?' cannot be written inside %s, where nothing can \
+                      return from the function; take the value apart with \
+                      'match' before it, or give a default with \
+                      option.unwrap_or (result.unwrap_or for a Result)"
+                     what )));
+        visit place (Walk.NExpr e)
+    | Walk.NExpr (ECoalesce (i, l, r, _)) ->
+        (match place with
+        | Inside what ->
+            raise
+              (Parse_error
+                 ( i,
+                   Printf.sprintf
+                     "'??' cannot be written inside %s; write \
+                      option.unwrap_or(o, default) there (result.unwrap_or \
+                      for a Result)"
+                     what ))
+        | _ -> ());
+        visit place (Walk.NExpr l);
+        visit place (Walk.NExpr r)
+    | Walk.NExpr (ELambda _) -> under (Inside "a lambda") node
+    | Walk.NExpr (EListComp _) -> under (Inside "a comprehension") node
+    | Walk.NLoopIter (WhileTest _) -> under (Inside "a 'while' condition") node
+    | Walk.NParam _ -> under (Inside "a default value") node
+    | Walk.NFieldDecl _ -> under (Inside "a field's default value") node
+    | Walk.NMatchCase (MatchCase (_, pattern, guard, body, _)) ->
+        visit place (Walk.NPattern pattern);
+        Option.iter (fun g -> visit (Inside "a 'case' guard") (Walk.NExpr g)) guard;
+        List.iter (fun s -> visit place (Walk.NStmt s)) body
+    | Walk.NStmt (SFunctionDef (_, _, params, body, _, _, _, implicits, _)) ->
+        List.iter (fun p -> visit place (Walk.NParam p)) (params @ implicits);
+        List.iter (fun s -> visit In_function (Walk.NStmt s)) body
+    | Walk.NStmt (SClass (_, c, _)) ->
+        let field (MemberField (_, _, _, e, _, _, _)) =
+          Option.iter (fun e -> visit (Inside "a field's initial value") (Walk.NExpr e)) e
+        in
+        List.iter field (c.c_header @ c.c_fields);
+        List.iter
+          (fun (ClassRef (_, _, _, _, ctor, _)) ->
+            List.iter (fun e -> visit (Inside "a class's header") (Walk.NExpr e)) (arg_exprs ctor))
+          (Option.to_list c.c_extends @ c.c_implements);
+        List.iter
+          (fun (MethodDecl (_, _, params, _, body, _, _, _)) ->
+            List.iter (fun p -> visit place (Walk.NParam p)) params;
+            Option.iter (List.iter (fun s -> visit In_function (Walk.NStmt s))) body)
+          c.c_methods
+    | node -> List.iter (visit place) (Walk.children node)
+  and under place node = List.iter (visit place) (Walk.children node) in
+  List.iter (fun s -> visit At_top (Walk.NStmt s)) stmts
+
 (** stmts with `from <module_> import <type_name>` in front where the
     module uses the type or one of its constructors and neither declares
     nor imports any of them: a datatype builtin in the way a library is.
     A module declaring its own -- many do, from before it was builtin --
     means its own. string -> string -> [string] -> [stmt] -> [stmt] *)
-let with_library_datatype module_ type_name constructors stmts =
+let with_library_datatype ?(calls = []) module_ type_name constructors stmts =
   let names = type_name :: constructors in
   let own =
     List.exists
@@ -3982,6 +4079,11 @@ let with_library_datatype module_ type_name constructors stmts =
         | Walk.NExpr (EConstruct (_, None, c, _, _)) -> List.mem c constructors
         | Walk.NPattern (PConstructor (_, None, c, _, _, _)) -> List.mem c constructors
         | Walk.NType (TCon (_, t, _, _)) -> t = type_name
+        (* `?` and `??` take Options and Results apart, and lower_try.ml
+           writes their constructors once the checker has said which. *)
+        | Walk.NExpr (ETry _ | ECoalesce _) -> true
+        (* `int_option(s)` and the rest answer an Option. *)
+        | Walk.NExpr (ECall (_, EVar (_, name, _), _, _)) -> List.mem name calls
         | _ -> false)
       false stmts
   in
@@ -3991,10 +4093,13 @@ let with_library_datatype module_ type_name constructors stmts =
     SImport (nowhere, module_, module_, true, [ (type_name, type_name) ], 0) :: stmts
 
 (** stmts with `from option import Option` in front where the module
-    uses `Option`, `Some` or `None` and neither declares nor imports any
-    of them: the builtin option, from lib/option (PYKING.md, "Option").
+    uses `Option`, `Some` or `None`, or calls `int_option`, `float_option`,
+    `bool_option` or `char_option`, and neither declares nor imports any of
+    them: the builtin option, from lib/option (PYKING.md, "Option").
     [stmt] -> [stmt] *)
-let with_option stmts = with_library_datatype "option" "Option" [ "Some"; "None" ] stmts
+let with_option stmts =
+  with_library_datatype ~calls:[ "int_option"; "float_option"; "bool_option"; "char_option" ] "option" "Option"
+    [ "Some"; "None" ] stmts
 
 (** The same for `Result`, `Ok` and `Error`, from lib/result (PYKING.md,
     "Result"). [stmt] -> [stmt] *)
@@ -4099,6 +4204,7 @@ let parse_with enabled tokens =
   in
   let stmts = with_prelude (with_result (with_option (statements tokens []))) in
   check_loop_context stmts false None;
+  check_try_places stmts;
   check_features (enabled @ own) stmts;
   (own, stmts)
 

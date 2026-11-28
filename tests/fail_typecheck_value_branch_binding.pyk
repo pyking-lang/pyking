@@ -1,0 +1,13 @@
+# A branch of a value-form `if` or `match` gives the binding its last
+# expression, or leaves the function with a `return`. One that ends in
+# a binding gives nothing, and is refused where it ends.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def pick(c: Bool) -> Int:
+    x = if c:
+        1
+    else:
+        y = 2
+    x

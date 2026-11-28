@@ -1,0 +1,3 @@
+'tests/fail_typecheck_try_unsettled.pyk' 8:9-8:10 Type error: '?'
+  takes an Option or a Result apart, and nothing here says which this
+  is; annotate it

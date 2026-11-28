@@ -2,7 +2,8 @@
    program that imports it declares these from the signatures, so there
    is no header to write here: a name is <module>_<field>.
 
-   Plain C (c89, c99, c23) has `exit` alone: `args` and `env` answer a
+   Plain C (c89, c99, c23) has `host_exit` alone, which sys.pyk's
+   `exit` calls: `args` and `env` answer a
    list, which plain C has no heap for, so a program using either does
    not build there (docs/libraries.md).
 
@@ -23,9 +24,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-void sys_exit(int code);
+void sys_host_exit(int code);
 
-void sys_exit(int code)
+void sys_host_exit(int code)
 {
     fflush(stdout);
     exit(code);

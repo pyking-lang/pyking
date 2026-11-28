@@ -3861,6 +3861,10 @@ let rec translate_expr e scope gen =
       in
       let py_body, gen = translate_expr body body_scope gen in
       (PyLambda (info, py_params @ pinned, py_body), gen)
+  | ETry (i, _, _) | ECoalesce (i, _, _, _) ->
+      (* lower_try.ml makes both a `match` before elaborate.ml, so no
+         backend is ever given one. *)
+      raise (Invalid_argument (Printf.sprintf "%s:%d:%d: '?' or '??' reached %s" i.file i.row1 i.col1 "the Python backend"))
 
 (** The class an expression's object is, where it is one: its type's,
     or the class whose members are being written. expr -> gen -> string? *)

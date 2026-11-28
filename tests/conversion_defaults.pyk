@@ -1,0 +1,21 @@
+# The conversions take a second argument: what to answer where there is
+# no answer. A real 0, NaN, false or '\0' is still the answer.
+
+def fallback(n: Int) -> Int:
+    print("  the default is worked out")
+    n
+
+print(int("42", -1), int("x", -1), int("", -1), int("+", -1), int("-", -1))
+print(int("0", -1), int("-0", -1), int("+00", -1), int("0x1", -1), int(" 0", -1))
+print(int("99999999999", -1), int(2.9, -1), int(-0.5, -1), int(0.0 / 0.0, -1), int(1.0e30, -1))
+print(int(true, -1), int('A', -1), int(7, -1))
+print(float("2.5", -1.0), float("nan", -1.0), float("x", -1.0), float(3, -1.0))
+print(bool("true", false), bool("false", true), bool("yes", true), bool("", false))
+print(bool(1, false), bool(0, true), bool(2, true), bool(1.0, false), bool(0.5, true))
+print(char(65, '?'), char(0, '?') == '\0', char(-1, '?'), char(1114112, '?'))
+print(char("hi", '?'), char("", '?'), char('z', '?'))
+print("with an answer:")
+print(int("7", fallback(-1)))
+print("without:")
+print(int("seven", fallback(-1)))
+print(int(int("12", 0) + 1, 0), int("5", int("x", 9)))

@@ -707,6 +707,8 @@ let rec expression signatures scope e =
   | ESuper (i, owner, name, args, s) -> ESuper (i, owner, name, List.map (fun (n, a) -> (n, go a)) args, s)
   | EMethod (i, obj, name, args, s) -> EMethod (i, go obj, name, List.map (fun (n, a) -> (n, go a)) args, s)
   | EUpcast (i, e, t, s) -> EUpcast (i, go e, t, s)
+  | ETry (i, e, s) -> ETry (i, go e, s)
+  | ECoalesce (i, l, r, s) -> ECoalesce (i, go l, go r, s)
   | EConstruct (i, module_, name, args, s) -> (
       let args = List.map (fun (n, a) -> (n, go a)) args in
       let shown =

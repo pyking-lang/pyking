@@ -1,0 +1,7 @@
+# A conversion's default is what it answers where it has no answer, so
+# it is of the type the conversion answers: an Int for `int`.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+print(int("3", "none"))

@@ -1,0 +1,28 @@
+ok: web on 8080, ratio 0.25, 4 workers, verbose true
+ok: anonymous on 80, ratio 0.5, 1 workers, verbose false
+ok: anonymous on 80, ratio 3.0, 2 workers, verbose false
+ok: anonymous on 80, ratio 0.5, 8 workers, verbose false
+refused: 'port' is not an Int
+refused: no 'port'
+refused: line 2: 'port' again
+refused: line 2: no '=' in 'just words'
+refused: line 2: nothing before '='
+ok: anonymous on 1, ratio 0.5, 1 workers, verbose false
+ok: IntValue(12) on 0, ratio 0.5, 1 workers, verbose false
+refused: 'port' is not an Int
+Some(9) None None None
+[1, 3]
+[42] -> IntValue(42)
+[ -7 ] -> IntValue(-7)
+[2.5] -> FloatValue(2.5)
+[1e3] -> FloatValue(1000.0)
+[true] -> BoolValue(true)
+[false] -> BoolValue(false)
+[True] -> TextValue("True")
+[0x10] -> TextValue("0x10")
+[] -> TextValue("")
+[  ] -> TextValue("")
+[4.] -> TextValue("4.")
+[.5] -> TextValue(".5")
+[-] -> TextValue("-")
+[nan] -> FloatValue(nan)

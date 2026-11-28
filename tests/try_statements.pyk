@@ -1,0 +1,30 @@
+# `?` in the statements `use mutation` and `use objects` add: a `var`,
+# `:=`, an array's element and a struct's field written, and a method.
+use mutation, objects
+
+def half(n: Int) -> Result(Int, String):
+    if n % 2 == 0 then Ok(n / 2) else Error("odd: " + string(n))
+
+mutable struct Box(value: Int)
+
+def counted(a: Int, b: Int) -> Result(Int, String):
+    var count = half(a)?
+    count := count + half(b)?
+    count += 1
+    Ok(count)
+
+def stored(n: Int) -> Result(String, String):
+    cells = array([0, 0])
+    cells[0] := half(n)?
+    box = Box(0)
+    box.value := half(n + 2)?
+    Ok(string(cells[0]) + " " + string(box.value))
+
+class Halver(base: Int):
+    def halved(self, n: Int) -> Result(Int, String):
+        Ok(self.base + half(n)?)
+
+h = Halver(100)
+print(counted(4, 6), counted(3, 6), counted(4, 5))
+print(stored(4), stored(3))
+print(h.halved(4), h.halved(5))

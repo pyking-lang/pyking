@@ -1,0 +1,46 @@
+# `??` gives an Option's or a Result's value, or the default after it,
+# which is worked out only where there is no value.
+
+def first(xs: [Int]) -> Option(Int):
+    match xs:
+        case []: None
+        case [x, ..rest]: Some(x)
+
+def parse(s: String) -> Result(Int, String):
+    n = int(s)
+    if string(n) == s then Ok(n) else Error("not a number: " + s)
+
+def fallback(n: Int) -> Int:
+    print("  the default is worked out")
+    n
+
+print(first([5]) ?? 0, first([]) ?? 0)
+print(parse("42") ?? -1, parse("x") ?? -1)
+
+print("with a value:")
+print(first([7]) ?? fallback(0))
+print("without:")
+print(first([]) ?? fallback(0))
+
+# Right-associative: the first that has a value.
+print(first([]) ?? first([2]) ?? 9, first([]) ?? first([]) ?? 9)
+
+# Tighter than a comparison, looser than arithmetic.
+print(first([3]) ?? 0 > 2, first([]) ?? 1 + 1)
+print((first([]) ?? 1) + 1)
+
+# Inside a function, beside `?`, and with a `?` in the default.
+def sum_or_zero(xs: [String]) -> Result(Int, String):
+    total = loop acc = 0 for s in xs:
+        acc + (parse(s) ?? 0)
+    Ok(total)
+
+def strict_default(s: String, backup: String) -> Result(Int, String):
+    Ok(parse(s) ?? parse(backup)?)
+
+print(sum_or_zero(["1", "x", "3"]))
+print(strict_default("4", "y"), strict_default("x", "5"), strict_default("x", "y"))
+
+# In a branch, in a list, in a String.
+values = [first([1]) ?? 0, first([]) ?? 0, parse("8") ?? 0]
+print(values, "first: ${first([]) ?? -1}")

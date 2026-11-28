@@ -1,0 +1,10 @@
+# '?' returns from the function where there is no value, so that
+# function must return an Option or a Result -- this one returns an Int.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def parse(s: String) -> Result(Int, String):
+    if s == "1" then Ok(1) else Error("not one")
+def go(s: String) -> Int:
+    parse(s)? + 1

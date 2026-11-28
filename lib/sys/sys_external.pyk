@@ -8,8 +8,8 @@
 # A list and a tuple cross the boundary on python, node, ocaml and
 # c23-gc, which is where most of `sys` reaches. Nothing here is scalar
 # for the sake of being scalar: the host answers with the shape the
-# caller wants. `exit` is the exception, and it reaches plain C and Java
-# as well.
+# caller wants. `host_exit` is the exception, and it reaches plain C and
+# Java as well: sys.pyk's `exit` is written over it.
 
 ## The arguments the program was started with, not counting the program's
 ## own name: the words after `--` in `pyk program.pyk -- a b`.
@@ -77,21 +77,7 @@ public def prog_name() -> String
 ## ```
 public def prog_path() -> String
 
-## Ends the program at once with exit status `code`. Output written so
-## far is written out first, and nothing after the call runs. A program
-## that never calls it ends with status 0.
-##
-## # Parameters
-## - `code`: the exit status; 0 means success, anything else failure.
-##
-## # Examples
-## ```pyking
-## import sys
-## print("done")
-## sys.exit(0)
-## print("never printed")
-## ```
-## ```stdout
-## done
-## ```
-public def exit(code: Int) -> ()
+# Ends the process with exit status `code`, its output written out
+# first. sys.pyk's `exit` calls it, and answers whatever its caller
+# wants, since it never answers at all.
+def host_exit(code: Int) -> ()

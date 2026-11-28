@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_lambda.pyk' 10:21-10:29 Parsing error: '?'
+  cannot be written inside a lambda, where nothing can return from the
+  function; take the value apart with 'match' before it, or give a
+  default with option.unwrap_or (result.unwrap_or for a Result)

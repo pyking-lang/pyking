@@ -40,7 +40,8 @@ let prog_path () =
     Stdlib.Filename.concat (Stdlib.Sys.getcwd ()) directory
   else directory
 
-(* `exit` writes out every channel before the process ends. Its type is
-   the declared `(Int) -> ()` rather than Stdlib.exit's own, which says it
-   never returns -- a statement after a call to it would be a warning. *)
-let exit (code : int) : unit = Stdlib.exit code
+(* `host_exit` writes out every channel before the process ends. Its
+   type is the declared `(Int) -> ()` rather than Stdlib.exit's own,
+   which says it never returns -- a statement after a call to it would
+   be a warning. sys.pyk's `exit` is what a program calls. *)
+let host_exit (code : int) : unit = Stdlib.exit code

@@ -52,7 +52,9 @@ disagree, this guide is right.** The full reference is `PYKING.md`
 | `len`, `range`, `print` | the same (`range` gives a list) |
 | `sum`, `max`, `min`, `abs`, `sorted` | `list.sum(xs)`, `math.max(a, b)`, `math.abs(x)`, `list.sort(xs)`, after `import list` / `import math` |
 | `input()` | `import io` then `io.read_line()` |
-| `try`/`except`, `raise` | no exceptions: return a `Result` (`Ok(v)` / `Error(e)`); `panic("msg")` stops the program |
+| `try`/`except`, `raise` | no exceptions: return a `Result` (`Ok(v)` / `Error(e)`) and pass errors on with `r?`; `panic("msg")` stops the program |
+| `x if x is not None else d`, `d.get(k, d)` | `opt ?? d`: an Option's or a Result's value, or `d` |
+| `int(s)` raising on bad text | `int(s)` is 0 there; `int(s, -1)` gives your own default; `int_option(s)` gives an Option (`float_option`, `bool_option`, `char_option` too) |
 | `assert c` | `if not c: panic("...")` |
 | `class` | needs `use objects` at the top; see "Objects" |
 | `global`, `nonlocal` | not needed: an inner `def` sees and, with `var`, updates outer variables |
@@ -99,7 +101,8 @@ print(upper("total:"), total, list.sort([3, 1, 2]))
 - `and`, `or`, `not` (also `&&`, `||`, `!`) take Bools only; there is
   no truthiness: write `len(xs) > 0`, not `xs`.
 - Conversions: `string(x)`, `int(x)`, `float(x)`, `char(n)`, `bool(x)`.
-  `int("12")` is 12, `int(3.9)` is 3, `int("x")` is 0.
+  `int("12")` is 12, `int(3.9)` is 3, `int("x")` is 0, `int("x", -1)`
+  is -1: a second argument is the default where there is no answer.
 - `s[i]` is a `Char`; `for c in s` walks a String's Chars;
   `s[1:3]` and `xs[1:3]` are slices; `len(s)` counts characters.
 
@@ -274,6 +277,11 @@ print(pop(stack), len(stack), stack)
 - `Option(T)` is `Some(v)` or `None`; `Result(T, E)` is `Ok(v)` or
   `Error(e)`. `import option` / `import result` add helpers such as
   `option.unwrap_or(o, default)`.
+- `e?` inside a function: the value of `Some(v)`/`Ok(v)`, or the
+  function returns the `None`/`Error(e)` at once. The function must
+  return an Option (for an Option) or a Result with the same error type
+  (for a Result). Not at the top level, and not inside a lambda or a
+  comprehension. `a ?? b` is the value, or `b` where there is none.
 
 ```pyking
 datatype Shape:
@@ -300,6 +308,10 @@ def find(name: String, people: [(String, Int)]) -> Option(Int):
 def safe_div(a: Int, b: Int) -> Result(Int, String):
     if b == 0 then Error("division by zero") else Ok(a / b)
 
+def ratio_plus_one(a: Int, b: Int) -> Result(Int, String):
+    r = safe_div(a, b)?        # an Error is returned from here at once
+    Ok(r + 1)
+
 p = Point(3, 4)
 q = Point(x = 10, ..p)
 print(area(Rect(2.0, 3.0)), total([1, 2, 3]), p, q.x, Point(1))
@@ -309,6 +321,7 @@ match find("bo", [("ann", 31), ("bo", 5)]):
 match safe_div(1, 0):
     case Ok(v): print(v)
     case Error(e): print("error:", e)
+print(ratio_plus_one(6, 3), ratio_plus_one(1, 0), find("cy", []) ?? 0)
 ```
 
 A datatype may take type parameters: `datatype Tree(a): Leaf, Node(left:
@@ -383,7 +396,11 @@ print(shapes.square(3), square(4))
 - `import io`: `io.read_line()` reads a line (without its newline),
   `io.is_eof()` says whether input has ended, `io.read()` reads all.
 - `import sys`: `sys.args()` gives the arguments after `--`.
-- `import fs`: `fs.read_text(path)`, `fs.write_text(path, text)`.
+- `import fs`: `fs.read_text(path)` (`""` if it cannot be read, or
+  `fs.read_text(path, default)`), `fs.write_text(path, text)` (true if
+  written); `fs.read_text_result(path)` gives `Ok(text)` or
+  `Error(fs.NotFound(path))` and the like. A twin named `..._option`
+  answers an Option, `..._result` a Result.
 
 Given this input:
 

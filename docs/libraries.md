@@ -11,7 +11,7 @@ A library is a folder under `lib/` named after the module a program
 imports. A module is up to two files and a library shows both shapes:
 
 ```
-lib/fs/     fs_external.pyk        fs_external.{py,c,ml}  FsExternal.java
+lib/fs/     fs.pyk  fs_external.pyk     fs_external.{py,c,ml}  FsExternal.java
 lib/io/     io.pyk  io_external.pyk     io_external.{py,c,ml}  IoExternal.java
 lib/math/   math.pyk  math_external.pyk  math_external.{py,c,ml}  MathExternal.java
 lib/sys/    sys.pyk  sys_external.pyk   sys_external.{py,c,ml} SysExternal.java
@@ -31,11 +31,12 @@ and every one of them `<name>_external_node.js` and
 browser (`tinyweb_external_interpreter.js`) and the file joining its
 OCaml implementation to the interpreter (`tinyweb_external_plugin.ml`).
 
-`fs` is entirely the host's: every name it offers is declared, and there
-is no Pyking half because there would be nothing in it. `io`, `math`,
-`sys`, `text` and `time` have both halves -- what the host provides, and what is written
-in Pyking against it -- and a program importing one says `import sys`
-and reaches everything under that one name. See
+`fs`, `io`, `math`, `sys`, `text` and `time` have both halves -- what the
+host provides, and what is written in Pyking against it -- and a
+program importing one says `import sys` and reaches everything under
+that one name. `fs`'s Pyking half is its `FsError` and the two forms of
+each function (see "Failure, where the language has none" below); the
+host only reads, writes, and says what went wrong. See
 [modules.md](modules.md), "A module in two halves".
 
 ## What goes in which half
@@ -153,21 +154,52 @@ them while `sys.args` does not.
 
 ## Failure, where the language has none
 
-Pyking has no exceptions. Where a library function's failure is part of
-its answer, it answers an `Option` (`list.first`, `map.lookup`) or a
-`Result` (lib/result), and where the caller broke its promise --
-`result.unwrap` of an `Error`, `list.chunks` of a size of 0 -- it calls
-`panic`, which stops the program with a runtime error on every target.
-The libraries that predate Option and Result keep two rules:
+Pyking has no exceptions. Where the caller broke its promise --
+`result.unwrap` of an `Error`, `list.chunks` of a size of 0 -- a library
+calls `panic`, which stops the program with a runtime error on every
+target. Where a failure is part of the answer -- a file that is not
+there, text that is no number -- a function comes **twice**, a plain
+one and a twin whose suffix says what it answers instead:
 
-- **Make the failure avoidable.** `fs.exists(name)` and
-  `sys.env_has(name)` exist so a program can ask before it acts.
-- **Everything else is undefined.** Reading a file that is not there, or
-  writing where the host will not allow it, has no defined answer.
-  Each implementation returns something harmless -- the empty string, or
-  nothing at all -- but the *interpreter* would raise a clean Pyking
-  runtime error where a compiled target dies host-style, so the two do
-  not agree and neither is promised.
+- **The plain name answers a default.** `fs.read_text(path)` is `""`
+  where the file cannot be read. The default is the function's last
+  parameter, named `default`, so a call can choose its own:
+  `fs.read_text(path, "(none)")`. It is the empty value of the answer's
+  type -- `""`, 0, `false`, `[]` -- or what the builtin conversion of
+  the same kind answers. An action, which has no value to answer,
+  answers a `Bool` instead: `fs.write_text` is `true` where it wrote. A
+  program may leave it unused.
+- **The `..._result` twin answers why.** `fs.read_text_result(path)` is
+  a `Result` whose `Error` says what went wrong (`fs.FsError`).
+- **The `..._option` twin answers an Option**, where the only failure is
+  "there is none": `text.find_option(s, part)` beside `text.find`, which
+  answers -1. The builtin conversions are the same pair for reading a
+  number: `int(s)` is 0 where `s` is no number, `int(s, -1)` is -1, and
+  `int_option(s)` is `None` (PYKING.md, "Conversions"). So `text` has no
+  `parse_int` of its own.
+
+The twin is the real implementation, and the plain one is written over
+it with a `match`. The plain form keeps a script short, and is how a
+program says that the failure does not matter to it; the twin is for a
+program that must know, and pairs with `?` (PYKING.md, "The `?` and
+`??` operators"). The suffixes are OCaml's `_opt` and Haskell's
+`readMaybe`/`readEither`, spelled as the types are; the comparison with other languages'
+conventions is design/ints_and_libraries.md, 0.2.
+
+**The suffix marks a twin, and nothing else.** A function whose failure
+is its whole answer, with no plain form, answers an `Option`
+(`list.first`, `map.lookup`) or a `Result` under its plain name. Decide
+the pair when a function is first written: giving a Result-only
+function a plain twin later means renaming it, which breaks its
+callers. Give both where a default makes sense -- reading a file,
+parsing text -- and the Option or Result alone where none does.
+
+A host whose library cannot do something at all -- a browser has no
+filesystem -- fails the same way: `fs.read_text_result` there is
+`Error(Unsupported("read_text"))`, and `fs.read_text` its default.
+
+`fs.exists(name)` and `sys.env_has(name)` still let a program ask before
+it acts.
 
 `sys.env_get` answers `""` for a variable that is not set, which is why
 `env_has` is separate: it is the only way to tell an empty variable from
@@ -743,7 +775,7 @@ cannot provide").
 | | python | node | web | iweb | c89/99/23 (plain C) | c23-gc | java8/17/21 | ocaml | interpret |
 |---|---|---|---|---|---|---|---|---|---|
 | `array` | yes | yes | yes | yes | yes, but not `to_list`, which answers a list | yes | yes | yes | yes |
-| `fs` | yes | yes | not supported | not supported | yes | yes | yes | yes | yes |
+| `fs` | yes | yes | not supported: each fails with `Unsupported` | not supported: each fails with `Unsupported` | yes | yes | yes | yes | yes |
 | `io` | yes | yes | output only | output only | yes | yes | yes | yes | yes |
 | `math` | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `random` | yes | yes | yes | yes | yes, but `choice` and `shuffle` take a list | yes | yes | yes | yes |
@@ -836,7 +868,7 @@ to two files and the generated half calls into the other:
 ```toml
 [[cases]]
 file = "lib_fs_roundtrip.pyk"
-libs = ["fs"]
+libs = ["option", "result", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
 ```
 
@@ -845,6 +877,12 @@ excluded = { web = "a browser page has no file system", iweb = "a browser page h
 harness's "listed but does not exist" check would otherwise complain.
 The libraries come first in the order the linking targets are given
 their files, since a library never imports a module from `tests/`.
+`libs` lists what the program reaches *through* a library too: `fs`
+answers Results, and `result` uses Options, so a case using `fs` lists
+all three. A program that writes `?` or `??` lists both `option` and
+`result`, since the parser cannot yet tell which of the two each takes
+apart and brings in both (PYKING.md, "The `?` and `??` operators").
+`pyk compile` finds all of this itself; only the harness is told.
 
 Three things make a library testable at all:
 

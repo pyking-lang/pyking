@@ -105,6 +105,16 @@ type expr =
          extends or an interface it implements. Never written: made by
          elaborate.ml where the checker found one, and printed as expr
          alone. *)
+  | ETry of info * expr * int
+      (* expr? -- an Option's or a Result's value, or the enclosing
+         function returns its `None` or its `Error` (PYKING.md, "The `?`
+         and `??` operators"). The checker types it; lower_try.ml makes
+         it a value-form `match` before elaborate.ml, so no backend sees
+         one. *)
+  | ECoalesce of info * expr * expr * int
+      (* left ?? right -- an Option's or a Result's value, or `right`,
+         worked out only where there is none. Removed by lower_try.ml as
+         ETry is. *)
 
 (* The binary operators beside the arithmetic and comparison ones above.
    `and`, `or` and `not` keep how they were written, so `-t pyking`
@@ -430,6 +440,8 @@ let expr_info e =
   | EMethod (i, _, _, _, _) -> i
   | ESuper (i, _, _, _, _) -> i
   | EUpcast (i, _, _, _) -> i
+  | ETry (i, _, _) -> i
+  | ECoalesce (i, _, _, _) -> i
 
 (** The symbol of one expression. expr -> int *)
 let expr_sym e =
@@ -469,6 +481,8 @@ let expr_sym e =
   | EMethod (_, _, _, _, s) -> s
   | ESuper (_, _, _, _, s) -> s
   | EUpcast (_, _, _, s) -> s
+  | ETry (_, _, s) -> s
+  | ECoalesce (_, _, _, s) -> s
 
 (** The source span of one type. typ -> info *)
 let type_info t =
@@ -861,6 +875,8 @@ let set_expr_info i e =
   | EMethod (_, o, n, a, s) -> EMethod (i, o, n, a, s)
   | ESuper (_, c, n, a, s) -> ESuper (i, c, n, a, s)
   | EUpcast (_, e2, t, s) -> EUpcast (i, e2, t, s)
+  | ETry (_, e2, s) -> ETry (i, e2, s)
+  | ECoalesce (_, l, r, s) -> ECoalesce (i, l, r, s)
 
 (** One type with its span replaced. info -> typ -> typ *)
 let set_type_info i t =
@@ -977,6 +993,7 @@ let prec_or = 10
 let prec_and = 20
 let prec_not = 30
 let prec_compare = 40
+let prec_coalesce = 45 (* ??, right-associative *)
 let prec_bit_or = 50
 let prec_xor = 60
 let prec_bit_and = 70
@@ -1241,6 +1258,11 @@ and pprint_expr_body cfg e min_prec =
       Printf.sprintf "%s.%s(%s)" (pprint_expr cfg obj prec_atom) name (pprint_args cfg args)
   | ESuper (_, _, name, args, _) -> Printf.sprintf "super.%s(%s)" name (pprint_args cfg args)
   | EUpcast (_, e, _, _) -> pprint_expr_body cfg e min_prec
+  | ETry (_, e, _) -> pprint_expr cfg e prec_atom ^ "?"
+  | ECoalesce (_, l, r, _) ->
+      (* Right-associative: `a ?? b ?? c` is `a ?? (b ?? c)`. *)
+      wrap_prec prec_coalesce min_prec
+        (pprint_expr cfg l (prec_coalesce + 1) ^ " ?? " ^ pprint_expr cfg r prec_coalesce)
   | EIndex (_, list, index, _) ->
       pprint_expr cfg list prec_atom ^ "[" ^ pprint_expr cfg index prec_low ^ "]"
   | EAddr (_, e, _) ->

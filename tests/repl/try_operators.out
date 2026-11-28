@@ -1,0 +1,12 @@
+Pyking REPL.  :help for commands, :quit to leave.
+> . . > . . > Ok(2) : Result(Int, String)
+> Error("odd") : Result(Int, String)
+> 7 : Int
+> > 3 : Int
+> -1 : Int
+> 0 : Int
+> '<repl>' 1:4-1:12 Parsing error: '?' returns from the function it is
+  in, and this is outside every function. Here, give a default with
+  '??', or take the value apart with 'match'
+> 1
+> 

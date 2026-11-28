@@ -1,0 +1,10 @@
+# '?' inside a lambda is refused: no statement can stand inside one for
+# the 'match' it becomes, and nothing there returns from the function.
+#
+# This program is expected to FAIL. Its `.ast.out` holds the error
+# message, not a program's output.
+
+def half(n: Int) -> Option(Int):
+    if n % 2 == 0 then Some(n / 2) else None
+def go(xs: [Int]) -> Option([Int]):
+    Some(fmap(lam n. half(n)?, xs))

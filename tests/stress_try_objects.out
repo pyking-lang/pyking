@@ -1,0 +1,11 @@
+Ok(6) 4
+Error("not a number: x") 6 ["parse 1", "parse 2", "parse 3", "done", "parse 4", "parse x"]
+[5, 0, 0, 7] None None
+Some(Point(3, 4)) None None Some(Point(11, 1)) None Point(11, 1)
+Ok((70, 30)) Error("bad amount: x") Error("ann has only 70") 70 30
+Ok(2) 55
+Error("negative: -1") 45
+Error("ann has only 35") 35
+Error("bad amount: z") 35
+Some(9) None None None
+Ok(dynarray([1, 2, 1])) Error("stop at q after 3 keys")

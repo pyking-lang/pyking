@@ -1,0 +1,15 @@
+Some(42) None None None None
+Some(0) Some(0) Some(0) None None
+None Some(2) Some(0) None None
+Some(1) Some(65) Some(7)
+Some(2.5) Some(nan) None Some(3.0) Some(1.5)
+Some(true) Some(false) None None
+Some(true) Some(false) None Some(true) None Some(false)
+Some('A') Some('\0') None None
+Some('h') None Some('z')
+Some(3) None -1 2.0
+the number 12 not a number: twelve
+  reading 5
+  reading no
+Some(5) None
+true

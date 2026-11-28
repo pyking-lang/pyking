@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_option_in_result.pyk' 12:7-12:16 Type error:
+  '?' on an Option returns None from the function, but this function
+  returns Result(Int, String). Give the missing value an error first:
+  result.ok_or(o, problem)?

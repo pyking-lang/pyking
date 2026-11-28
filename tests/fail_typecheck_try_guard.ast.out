@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_guard.pyk' 11:18-11:26 Parsing error: '?'
+  cannot be written inside a 'case' guard, where nothing can return
+  from the function; take the value apart with 'match' before it, or
+  give a default with option.unwrap_or (result.unwrap_or for a Result)

@@ -1,0 +1,4 @@
+'tests/fail_typecheck_try_top_level.pyk' 9:4-9:12 Parsing error: '?'
+  returns from the function it is in, and this is outside every
+  function. Here, give a default with '??', or take the value apart
+  with 'match'

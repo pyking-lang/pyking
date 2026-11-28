@@ -1,0 +1,2 @@
+'tests/fail_typecheck_try_not_option.pyk' 7:9-7:10 Type error: '?'
+  takes an Option or a Result apart, and this is Int

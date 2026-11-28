@@ -157,7 +157,7 @@ much a literal value as `123' is, not a keyword like `if' or `return'.")
   "Regexp matching any name in `pyking-mode-constants' as a whole symbol.")
 
 (defconst pyking-mode-builtins
-  '("print" "printsl" "eprint" "eprintsl" "debug" "range" "string" "len" "float" "int" "bool" "char" "same" "copy" "deepcopy"
+  '("print" "printsl" "eprint" "eprintsl" "debug" "range" "string" "len" "float" "int" "bool" "char" "int_option" "float_option" "bool_option" "char_option" "same" "copy" "deepcopy"
     "array" "array_init" "dynarray" "push" "pop" "insert" "remove" "clear"
     "mutmap" "get" "has" "discard" "keys" "values" "items" "panic" "list"
     "list_init" "dynarray_init" "map" "map_init" "mutmap_init" "fmap" "filter"
@@ -216,6 +216,10 @@ builtin.")
    ;; The symbol spellings of the Boolean operators, `&&', `||' and `!'
    ;; (but not the `!' of `!='), called out as their word spellings are.
    '("&&\\|||\\|!\\(?:[^=]\\|$\\)" . font-lock-keyword-face)
+   ;; `e?' leaves the function where `e' holds no value, and `a ?? b'
+   ;; gives a default (see PYKING.md, "The `?' and `??' operators"):
+   ;; called out as `return' is.
+   '("\\?\\??" . font-lock-keyword-face)
    ;; def_name = ident | qualified_name -- the `q::' of an overloaded
    ;; definition's name (see PYKING.md, "Static overloading"). The whole
    ;; thing is one identifier to the lexer; only the qualifier and the

@@ -166,7 +166,7 @@ def grammar(bundle):
             {"name": "support.function.builtin.pyking",
              "match": alternatives(words["builtins"]) + r"(?=\s*\()"},
             {"name": "keyword.operator.pyking",
-             "match": r":=|->|=>|\.\.|==|<=|>=|\+\+|[-+*/<>=]"},
+             "match": r":=|->|=>|\.\.|\?\?|==|<=|>=|\+\+|[-+*/<>=?]"},
         ],
     }
 

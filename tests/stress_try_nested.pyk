@@ -1,0 +1,151 @@
+# `?` at every level of nesting: a `def` inside a `def` inside a `def`,
+# each returning from itself and never from the one around it, closures
+# that capture what a `?` bound, recursion and mutual recursion that
+# pass a failure up many frames, and an Option of an Option taken apart
+# twice.
+import result
+import option
+
+def half(n: Int) -> Option(Int):
+    if n % 2 == 0 then Some(n / 2) else None
+
+def checked_half(n: Int) -> Result(Int, String):
+    result.ok_or(half(n), "odd: " + string(n))
+
+# Three levels, each of its own type. The innermost `?` returns from
+# `inner` only: `middle` sees a None and gives it an error, and `outer`
+# drops that error again.
+def outer(n: Int) -> Option(String):
+    def middle(m: Int) -> Result(Int, String):
+        def inner(k: Int) -> Option(Int):
+            Some(half(k)? + half(k + 2)?)
+        got = result.ok_or(inner(m), "inner gave none for " + string(m))?
+        Ok(got * 10 + checked_half(m / 2)?)
+    v = result.ok(middle(n))?
+    Some("outer " + string(v))
+
+print(outer(4), outer(2), outer(3), outer(0), outer(8), outer(6))
+
+# A `?` in a nested function does not return from the one around it:
+# `collect` goes on after `try_one` gave None.
+def collect(xs: [Int]) -> ([Int], Int):
+    def try_one(x: Int) -> Option(Int):
+        Some(half(half(x)?)? + 1000)
+    good = loop acc = [] for x in xs:
+        match try_one(x):
+            case Some(v): acc + [v]
+            case None: acc
+    (good, len(xs) - len(good))
+
+print(collect([4, 6, 8, 3, 12, 0]))
+
+# A closure built after a `?`, capturing what it bound; and a nested
+# function that captures a value bound by `?` in the function around it.
+def scaler(s: String) -> Option((Int) -> Int):
+    factor = int_option(s)?
+    Some(lam x. x * factor)
+
+def apply_all(s: String, xs: [Int]) -> Option([Int]):
+    f = scaler(s)?
+    Some(fmap(f, xs))
+
+def offset_by(a: String, b: String) -> Option(Int):
+    base = int_option(a)?
+    def shifted(t: String) -> Option(Int):
+        Some(base + int_option(t)?)
+    Some(shifted(b)? + shifted(b)?)
+
+print(apply_all("3", [1, 2, 3]), apply_all("x", [1]), offset_by("10", "5"), offset_by("10", "y"), offset_by("q", "5"))
+
+# Recursion: a failure deep down returns through every frame.
+def halve_down(n: Int, depth: Int) -> Result([Int], String):
+    if depth == 0:
+        return Ok([])
+    h = checked_half(n)?
+    rest = halve_down(h, depth - 1)?
+    Ok([h] + rest)
+
+print(halve_down(64, 3), halve_down(64, 6), halve_down(64, 7), halve_down(24, 4))
+
+# Mutual recursion: a tiny evaluator of prefix arithmetic over tokens,
+# whose every step answers the value and the tokens left.
+def expr(ts: [String]) -> Result((Int, [String]), String):
+    match ts:
+        case []: Error("ran out of tokens")
+        case ["+", ..rest]: binary(lam (a, b). a + b, rest)
+        case ["*", ..rest]: binary(lam (a, b). a * b, rest)
+        case ["neg", ..rest]:
+            (v, left) = expr(rest)?
+            Ok((-v, left))
+        case [t, ..rest]:
+            n = result.ok_or(int_option(t), "not a number: " + t)?
+            Ok((n, rest))
+
+def binary(f: (Int, Int) -> Int, ts: [String]) -> Result((Int, [String]), String):
+    (a, after_a) = expr(ts)?
+    (b, after_b) = expr(after_a)?
+    Ok((f(a, b), after_b))
+
+def evaluate(s: String) -> Result(Int, String):
+    (v, left) = expr(text_words(s))?
+    if left != []:
+        return Error("left over: " + string(left))
+    Ok(v)
+
+def text_words(s: String) -> [String]:
+    loop acc = [] for w in split_spaces(s):
+        if w == "" then acc else acc + [w]
+
+def split_spaces(s: String) -> [String]:
+    parts = loop (done, word) = ([], "") for c in s:
+        if c == ' ' then (done + [word], "") else (done, word + string(c))
+    (done, word) = parts
+    done + [word]
+
+print(evaluate("+ 1 * 2 3"), evaluate("neg + 4 neg 1"), evaluate("* 2"), evaluate("+ 1 two"), evaluate("1 2"))
+print(evaluate("+ + + 1 1 + 1 1 * neg 2 * 2 neg neg 2"), evaluate("+ + + 1 1 + 1 1 * 2 * 2 2 neg neg 7"))
+
+# An Option of an Option: `(o?)?` takes both apart, and `o? ?? d` takes
+# one apart with `?` and the other with `??`.
+def nested_lookup(o: Option(Option(Int))) -> Option(Int):
+    Some((o?)? + 1)
+
+def outer_only(o: Option(Option(Int))) -> Option(Int):
+    Some(o? ?? -1)
+
+print(nested_lookup(Some(Some(1))), nested_lookup(Some(None)), nested_lookup(None))
+print(outer_only(Some(Some(1))), outer_only(Some(None)), outer_only(None))
+
+# Polymorphic helpers whose `?` is at a type variable.
+def option_none() -> Option(String):
+    None
+
+def pair_up(a: Option(x), b: Option(y)) -> Option((x, y)):
+    Some((a?, b?))
+
+def first_of_each(xss: [[t]]) -> Option([t]):
+    heads = loop acc = [] for xs in xss:
+        acc + [list_head(xs)?]
+    Some(heads)
+
+def list_head(xs: [t]) -> Option(t):
+    match xs:
+        case []: None
+        case [x, .._]: Some(x)
+
+print(pair_up(Some(1), Some("a")), pair_up(Some(1), option_none()), first_of_each([[1, 2], [3], [4, 5]]), first_of_each([["a"], [], ["c"]]))
+
+# A plain `return` from a loop in a nested def, inside a def that leaves
+# early from a loop too: each leaves its own def.
+def scan(xs: [Int]) -> String:
+    def first_big(ys: [Int]) -> Int:
+        for y in ys:
+            if y > 5:
+                return y
+        0
+    for x in xs:
+        if x < 0:
+            return "negative"
+    "found " + string(first_big(xs)) + " and went on"
+
+print(scan([1, 9, 2]), scan([1, -1]), scan([1]))

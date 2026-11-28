@@ -635,7 +635,9 @@ function own(message) {
       env: () => { unsupported("env"); return list([]); },
       prog_name: () => { unsupported("prog_name"); return ""; },
       prog_path: () => { unsupported("prog_path"); return ""; },
-      exit: (code) => {
+      // lib/sys's `exit` is written in Pyking over this one, so that it
+      // answers whatever type its caller wants (lib/sys/sys.pyk).
+      host_exit: (code) => {
         const stop = new Error(`exit ${code}`);
         stop.pykExit = code;
         throw stop;

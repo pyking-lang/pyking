@@ -85,7 +85,9 @@ let rec children n =
       | EField (_, record, _, _) -> [ NExpr record ]
       | EMethod (_, obj, _, args, _) -> NExpr obj :: exprs_of (arg_exprs args)
       | ESuper (_, _, _, args, _) -> exprs_of (arg_exprs args)
-      | EUpcast (_, e, t, _) -> [ NExpr e; NType t ])
+      | EUpcast (_, e, t, _) -> [ NExpr e; NType t ]
+      | ETry (_, e, _) -> [ NExpr e ]
+      | ECoalesce (_, l, r, _) -> [ NExpr l; NExpr r ])
   | NType t -> (
       match t with
       | TInt _ | TFloat _ | TString _ | TChar _ | TBool _ | TUnknown _ | TBuiltin _
@@ -287,6 +289,8 @@ let rec map_expr f e =
     | EMethod (i, o, n, a, s) -> EMethod (i, go o, n, args a, s)
     | ESuper (i, c, n, a, s) -> ESuper (i, c, n, args a, s)
     | EUpcast (i, x, t, s) -> EUpcast (i, go x, t, s)
+    | ETry (i, x, s) -> ETry (i, go x, s)
+    | ECoalesce (i, l, r, s) -> ECoalesce (i, go l, go r, s)
   in
   f rebuilt
 

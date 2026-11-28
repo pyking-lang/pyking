@@ -1072,9 +1072,15 @@ let builtin_signatures name =
           [ "n: Int"; "seed: s"; "f: (s) -> (t, s)" ] );
       ]
   | "string" -> [ ("string(value) -> String", [ "value" ]) ]
-  | "int" -> [ ("int(value) -> Int", [ "value" ]) ]
-  | "float" -> [ ("float(value) -> Float", [ "value" ]) ]
-  | "bool" -> [ ("bool(value) -> Bool", [ "value" ]) ]
+  | "int" -> [ ("int(value) -> Int", [ "value" ]); ("int(value, default: Int) -> Int", [ "value"; "default: Int" ]) ]
+  | "float" ->
+      [ ("float(value) -> Float", [ "value" ]); ("float(value, default: Float) -> Float", [ "value"; "default: Float" ]) ]
+  | "bool" -> [ ("bool(value) -> Bool", [ "value" ]); ("bool(value, default: Bool) -> Bool", [ "value"; "default: Bool" ]) ]
+  | "char" -> [ ("char(value) -> Char", [ "value" ]); ("char(value, default: Char) -> Char", [ "value"; "default: Char" ]) ]
+  | "int_option" -> [ ("int_option(value) -> Option(Int)", [ "value" ]) ]
+  | "float_option" -> [ ("float_option(value) -> Option(Float)", [ "value" ]) ]
+  | "bool_option" -> [ ("bool_option(value) -> Option(Bool)", [ "value" ]) ]
+  | "char_option" -> [ ("char_option(value) -> Option(Char)", [ "value" ]) ]
   | _ -> []
 
 (** The signature of a definition: `name(p: T, ...) -> R`, with what its

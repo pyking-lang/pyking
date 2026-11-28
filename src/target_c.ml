@@ -3984,6 +3984,10 @@ and expr ctx st scope e =
       in
       let result, st = expr ctx st inner body in
       (sequenced steps result, st)
+  | ETry (i, _, _) | ECoalesce (i, _, _, _) ->
+      (* lower_try.ml makes both a `match` before elaborate.ml, so no
+         backend is ever given one. *)
+      raise (Invalid_argument (Printf.sprintf "%s:%d:%d: '?' or '??' reached %s" i.file i.row1 i.col1 "the C backend"))
 
 and escaping what =
   Printf.sprintf
