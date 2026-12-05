@@ -279,7 +279,42 @@ file = "fail_typecheck_loop_crossing.pyk"
 file = "fail_typecheck_loop_outside.pyk"
 
 [[cases]]
-file = "fail_typecheck_infer_loop_return.pyk"
+file = "tail_call_rerun.pyk"
+also = ["pyking_rerun"]
+
+[[cases]]
+file = "tail_call_named_args.pyk"
+also = ["pyking_rerun"]
+
+[[cases]]
+file = "typecheck_partial_type_vars.pyk"
+also = ["pyking_rerun"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "fail_typecheck_partial_type_var_enclosing.pyk"
+
+[[cases]]
+file = "generic_lambda_result.pyk"
+excluded = { c = "a function value holding a function that captures values needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "struct_field_v.pyk"
+
+[[cases]]
+file = "objects_prelude.pyk"
+libs = ["option", "result", "prelude"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "list_of_unit.pyk"
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "prelude_rerun.pyk"
+also = ["pyking_rerun"]
+libs = ["option", "result", "prelude"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "fail_typecheck_loop_tail_type.pyk"

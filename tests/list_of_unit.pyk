@@ -1,0 +1,9 @@
+# Lists holding the unit `()`, which the Java target writes `null`: a
+# list of one used to be `Arrays.asList(null)`, which Java takes for the
+# whole varargs array, and which failed at run time.
+
+def nothing() -> (): ()
+
+one = [()]
+print(one, len(one), [(), ()], [[()]], [nothing()])
+print([x for x in [()]], ((), [()]))

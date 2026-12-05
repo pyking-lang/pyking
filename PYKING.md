@@ -3037,7 +3037,21 @@ would have started with.
 However it stops -- on a `break`, or by a `for`/`while` running out of
 turns -- the answer is the same, so a loop that can stop both ways
 still has one value rather than two. A plain `loop:` that never breaks
-never stops, and nothing ever asks.
+never stops, and nothing ever asks: such a loop gives no value, as a
+`return` gives none to the statement it ends, so a function that ends
+in one returns what its `return`s give, whatever the loop carries. That
+is the loop the tail-call pass makes of a tail-recursive function, and
+`-t pyking` prints:
+
+```pyking
+def first_over(limit: Int) -> String:
+    loop x = 1:                  # carries an Int, and never breaks
+        if x * x > limit:
+            return "first square over $limit: ${x * x}"
+        x + 1
+
+print(first_over(50))
+```
 
 ## Collections
 
@@ -5340,6 +5354,15 @@ printed there:
 def pick(x:a, y:b) -> (a, a, b):     # all a b. (a, b) -> (a, a, b)
     return (x, x, y)
 ```
+
+**A `def` need not write its whole type to be generic.** One that
+writes a variable on a parameter and leaves the rest to be worked out
+-- `def first(xs: [a], fallback: a):` -- is generic in that variable
+just the same, and each call chooses it. The exception is an inner
+`def` writing a variable of the definition it is inside, as in `def
+inner(y: a)` within `def outer(xs: [a])`: that `a` is the enclosing
+one, fixed for each call of `outer`, so `inner` takes only what `xs`
+holds.
 
 **A variable written twice is one type.** `(a, a) -> a` takes two
 arguments of the same type, whichever the caller picks; two different

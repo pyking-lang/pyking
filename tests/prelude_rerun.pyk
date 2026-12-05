@@ -1,0 +1,11 @@
+# A module calling `fmap`, a fold or another builtin written in Pyking
+# has the prelude's `::` definitions (`list::fmap`, ...). `-t pyking`
+# prints the calls resolved to them, and the printed program must name
+# them as the prelude exports them, so that it checks and runs again
+# (`pyking_rerun`).
+
+xs = [1, 2, 3, 4]
+print(fmap(lam x. x * 10, xs), filter(lam x. x % 2 == 0, xs))
+print(foldl(lam (acc, x). acc + x, 0, xs), foldr(lam (x, acc). acc - x, 100, xs))
+print(any(lam x. x > 3, xs), all(lam x. x > 0, xs), fmap(lam x. x + 1, Some(1)))
+print(list(3, "a"), list_init(3, lam i. i * i))

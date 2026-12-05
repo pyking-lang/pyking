@@ -637,6 +637,13 @@ let copying_program = ref false
    modules"). Set by `translate_all` for a program of several modules. *)
 let program_slots : string list option ref = ref None
 
+(* Every class of the program being translated by `translate_all`, by
+   its own name and as `module.Name`: a module asked for an instance at
+   another module's class -- the prelude's `list::fmap` at a list of
+   them -- has to know the type is an object, which every module writes
+   the same way, rather than take it for a datatype it cannot see. *)
+let program_classes : string list ref = ref []
+
 (** The method names of the classes these statements declare, each once,
     in the order their classes are declared. Classes.table -> [stmt] ->
     [string] *)
@@ -1015,6 +1022,13 @@ let host_callback_type _ctx t =
 
 (* --- the types a file declares --- *)
 
+(** Whether a type of this canonical name is an object: a class or an
+    interface this module knows, or another module's class it is asked
+    for an instance at (`program_classes`). Every object is written the
+    same way, so that is all such a module needs to know of one.
+    ctx -> string -> bool *)
+let is_object ctx c = Classes.find ctx.classes c <> None || Hashtbl.mem object_types c
+
 (** The datatype a canonical name denotes, its parameters bound to args.
     ctx -> info -> string -> [typ] -> (datatype, [(string, typ)]) *)
 let datatype_of ctx info canonical args =
@@ -1100,7 +1114,7 @@ let ctor_tag ctx info t name =
     a struct written in place, on every C target. ctx -> typ -> bool *)
 let var_struct ctx t =
   match t with
-  | TCon (_, c, _, _) when Classes.find ctx.classes c <> None -> true
+  | TCon (_, c, _, _) when is_object ctx c -> true
   | TCon (_, c, _, _) when not (is_store c) -> (
       match SMap.find_opt c ctx.datatypes with Some (Datatype (_, _, _, writable)) -> writable | None -> false)
   | _ -> false
@@ -1274,7 +1288,7 @@ let rec ctype ctx st info t =
   let t = substitute ctx.sigma t in
   let info = if info.file = "<c>" then type_info t else info in
   match t with
-  | TCon (_, c, args, _) when Classes.find ctx.classes c <> None ->
+  | TCon (_, c, args, _) when is_object ctx c ->
       if args <> [] then
         unsupported info
           (Printf.sprintf "the generic class '%s', which C would need one struct and table of per type it is made at" c);
@@ -1533,7 +1547,7 @@ let rec ctype ctx st info t =
                 let assignments =
                   (if sole then if fs = [] then [ Printf.sprintf "v%sunused = 0;" sel ] else []
                    else [ Printf.sprintf "v%stag = %d;" sel tag ])
-                  @ List.map (fun (_, n) -> Printf.sprintf "v%s%s = %s;" sel (member_path sole cname n) n) fs
+                  @ List.map (fun (_, n) -> Printf.sprintf "v%s%s = pyk_a_%s;" sel (member_path sole cname n) n) fs
                 in
                 (* A mutable struct, or one that holds itself, is made on the
                    heap: malloc on plain C; on c23-gc the collector's,
@@ -1550,7 +1564,9 @@ let rec ctype ctx st info t =
                   else Printf.sprintf "%s v;" name
                 in
                 Printf.sprintf "static %s(%s)\n{\n    %s\n%s\n    return v;\n}" (declaration shown maker_name)
-                  (if fs = [] then "void" else String.concat ", " (List.map (fun (ct, n) -> declaration ct n) fs))
+                  (* The parameters are not named as the fields are, which
+                     may be named `v` too. *)
+                  (if fs = [] then "void" else String.concat ", " (List.map (fun (ct, n) -> declaration ct ("pyk_a_" ^ n)) fs))
                   made
                   (String.concat "\n" (List.map (fun a -> "    " ^ a) assignments))
               in
@@ -1781,7 +1797,7 @@ let rec shower_at ctx st info t =
     else ([], [], "up")
   in
   match t with
-  | TCon (_, c, _, _) when Classes.find ctx.classes c <> None ->
+  | TCon (_, c, _, _) when is_object ctx c ->
       (* An object prints as its class says: `show`, or its header. *)
       ((fun v _ -> Printf.sprintf "pyk_obj_show(%s)" v), need_objects st)
   | TInt _ -> ((fun v _ -> Printf.sprintf "pyk_int_str(%s)" v), need_helper st "pyk_int_str" int_str_helper)
@@ -2135,7 +2151,7 @@ let rec copier ctx st info ~deep t =
   let t = match substitute ctx.sigma t with TVar (i, _, _, _) -> TTuple (i, [], 0) | t -> t in
   let shared u =
     match u with
-    | TCon (_, c, _, _) when Classes.find ctx.classes c <> None -> true
+    | TCon (_, c, _, _) when is_object ctx c -> true
     | TCon (_, c, _, _) when is_store c -> c <> map_name || deep
     | TCon _ -> var_struct ctx u
     | _ -> false
@@ -2165,7 +2181,7 @@ let rec copier ctx st info ~deep t =
       let elements_kind e = if holds_pointers ctx [] e then "scanned" else "atomic" in
       let body, st =
         match t with
-        | TCon (_, c, _, _) when Classes.find ctx.classes c <> None ->
+        | TCon (_, c, _, _) when is_object ctx c ->
             ([ Printf.sprintf "    return v->cls->copy(v, %s);" (if deep then "memo" else "NULL") ], st)
         | TCon (_, c, _, _) when c = ptr_name ->
             (* Only a deep copy reaches here: a pointer is its own shallow copy. *)
@@ -2340,7 +2356,7 @@ let rec structural ctx st info kind t =
   | TInt _ | TChar _ | TBool _ | TFloat _ ->
       ((fun a b -> if eq then Printf.sprintf "%s == %s" a b else Printf.sprintf "(unsigned)%s" a), st)
   | TCon (_, c, _, _) when c = ptr_name && eq -> ((fun a b -> Printf.sprintf "%s == %s" a b), st)
-  | TCon (_, c, _, _) when Classes.find ctx.classes c <> None ->
+  | TCon (_, c, _, _) when is_object ctx c ->
       (* an object is equal only to itself *)
       ((fun a b -> if eq then Printf.sprintf "%s == %s" a b else Printf.sprintf "(unsigned)(size_t)%s" a), st)
   | TString _ ->
@@ -5094,7 +5110,7 @@ and stmt ctx st scope s =
          is put in a temporary first. *)
       let owner_t = type_of ctx scope owner in
       (match owner_t with
-      | TCon (_, cls, _, _) when Classes.find ctx.classes cls <> None ->
+      | TCon (_, cls, _, _) when is_object ctx cls ->
           (* An object's field: the owner held first, then the value. *)
           let ov, st = expr ctx st scope owner in
           let opre, st = flush st in
@@ -6138,6 +6154,7 @@ let translate_program ?(requested = []) ?(foreign = []) stmts tmap (context : Mo
   let classes, tmap = Classes.program stmts tmap context.sigmaps in
   Hashtbl.reset object_types;
   Classes.SMap.iter (fun n _ -> Hashtbl.replace object_types n ()) classes;
+
   let standard, gc = standard_of target in
   let own = context.context_name in
   let own_datatypes =
@@ -6160,6 +6177,7 @@ let translate_program ?(requested = []) ?(foreign = []) stmts tmap (context : Mo
   let datatypes =
     List.fold_left (fun map (Datatype (c, _, _, _) as d) -> if SMap.mem c map then map else SMap.add c d map) datatypes foreign
   in
+  List.iter (fun n -> if not (SMap.mem n datatypes) then Hashtbl.replace object_types n ()) !program_classes;
   let modules = List.filter_map (function SImport (_, m, alias, false, _, _) -> Some (alias, m) | _ -> None) stmts in
   let ctx =
     {
@@ -6510,7 +6528,14 @@ let translate_all units standard =
           are handed over in. *)
        Some
          (List.sort_uniq compare (List.concat_map (fun (stmts, _, _) -> own_slots (Classes.table stmts) stmts) units)));
-  Fun.protect ~finally:(fun () -> program_copies := false; program_slots := None) @@ fun () ->
+  program_classes :=
+    List.concat_map
+      (fun (stmts, _, (context : Module.context)) ->
+        List.concat_map
+          (fun (n, _) -> [ n; context.context_name ^ "." ^ n ])
+          (Classes.SMap.bindings (Classes.table stmts)))
+      units;
+  Fun.protect ~finally:(fun () -> program_copies := false; program_slots := None; program_classes := []) @@ fun () ->
   (* Every module's datatypes by the names other modules know them by,
      `module.Name`, their fields named so too: an instance one module asks
      of another can be at a datatype the other does not import. *)

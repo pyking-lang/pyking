@@ -70,6 +70,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A plain `loop` that never breaks gives no value, so a function ending
+  in one returns what its `return`s give. Every tail-recursive function
+  printed with `-t pyking` was refused when checked again ("'f' returns
+  Int, but its body ends in a value of type (Int, Int)"), since the
+  loop the tail-call pass makes was taken to be worth what it carries.
+- `-t pyking` prints a call to `fmap`, a fold or another prelude
+  builtin, and every import of a qualified name, with its `::` --
+  `list::fmap(...)` -- instead of the plain name the compiler makes of
+  it (`list__fmap`), which no module exports: the printed program was
+  refused when checked again.
+- The Java target compiled a list of one `()`, `[()]`, to
+  `Arrays.asList(null)`, which fails at run time with a
+  NullPointerException; the element is now cast.
+- The C targets refused a program handing objects to `fmap`, a fold,
+  `filter`, `any` or `all` ("the datatype Shape is not one this module
+  can see"): the prelude, asked for an instance at another module's
+  class, took it for a datatype.
+- The C targets wrote a datatype's constructor function with a
+  parameter of each field's name beside its own local `v`, so a field
+  named `v` -- `mutable struct Box(v: Int)` -- did not compile.
+- A `def` that writes a type variable on a parameter but not its result
+  type -- `def idf(x: a): x` -- was refused at every call ("argument 1
+  has type Int, but a was expected"): the written variables were left
+  out of its quantifier. They are now quantified, as a fully annotated
+  definition's are, but for one an inner `def` shares with the
+  definition it is inside.
+- The Java target could not compile a lambda handed to a generic
+  function whose result is called at once, `twice(lam n. n * 3)(2)`:
+  Java took the lambda's parameter for an Object. Such a lambda is now
+  cast to the type it has at the call.
+- A tail call whose named arguments are out of parameter order --
+  `count(n - 1, acc = acc + 1, step = step)` -- was not made a loop, so
+  the function recursed and ran out of stack on a long run: the
+  tail-call pass did not look inside the `let` that keeps such
+  arguments in the order they are written.
 - The OCaml target took a `return` inside a branch of a value-form `if`
   or `match` as that branch's value: `x = if c: (if n < 0: return -1)
   ...` bound `x` to -1 and went on.

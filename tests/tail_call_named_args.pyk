@@ -1,0 +1,22 @@
+# A tail call whose named arguments are out of parameter order is
+# written `let n__arg = ... in f(n__arg, ...)`, so that the arguments
+# are still worked out in the order they are written. The tail-call
+# pass did not look inside the `let`, so such a function recursed
+# instead of looping: past the interpreter's 10000 calls, and the host's
+# stack on the other targets.
+
+def count(n: Int, step: Int = 1, acc: Int = 0) -> Int:
+    if n <= 0: return acc
+    count(n - step, acc = acc + 1, step = step)
+
+def even(n: Int, steps: Int = 0) -> Int:
+    if n == 0 then steps else odd(steps = steps + 1, n = n - 1)
+
+def odd(n: Int, steps: Int = 0) -> Int:
+    if n == 0 then -steps else even(steps = steps + 1, n = n - 1)
+
+# The arguments are still worked out in the order they are written.
+def order(n: Int, log: String) -> String:
+    if n == 0 then log else order(log = log + string(n), n = n - 1)
+
+print(count(100000), count(10, 3), even(100000), odd(7), order(5, ">"))

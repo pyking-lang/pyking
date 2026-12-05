@@ -1,0 +1,21 @@
+def idf(x:a) -> a:
+    x
+def app(f:(a) -> b, x:a) -> b:
+    f(x)
+def twice(f:(a) -> a) -> (a) -> a:
+    lam (x:a). f(f(x))
+def first(xs:[a], fallback:a) -> a:
+    match xs:
+        case []:
+            fallback
+        case [h, .._]:
+            h
+def pair(x:a, y:b) -> (a, b):
+    (x, y)
+def outer(xs:[a]) -> [a]:
+    def inner(y:a) -> [a]:
+        [y] + xs
+    inner(xs[0])
+print(idf(1), idf("s"), app(lam (n:Int). n + 1, 1), app(lam (s:String). len(s), "abc"))
+print(twice(lam (n:Int). n * 3)(2), twice(lam (s:String). s + "!")("hi"), first([], 5), first(["a"], "b"))
+print(pair(1, "x"), pair([true], 2.5), outer([1, 2]), outer(["q"]))

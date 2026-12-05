@@ -4065,14 +4065,19 @@ let settle_kinds store =
     Only at the top: a metavariable is a type, never a scheme, so no
     `all` can appear inside one of these.
     stmt -> typ -> StringSet.t -> store -> typ *)
-let generalise ?(avoid = StringSet.empty) node mono outer store =
+let generalise ?(avoid = StringSet.empty) ?(written = []) node mono outer store =
   let settled = zonk mono store in
   let open_metas =
     List.filter
       (fun meta -> not (StringSet.mem meta outer))
       (metas_in settled store)
   in
-  if open_metas = [] then settled
+  (* The type variables the definition's own annotations write, which a
+     caller chooses as it does those of a fully annotated one
+     (`function_type`): `def id(x: a): x` is `all a. (a) -> a`. *)
+  let written = List.filter (fun v -> List.mem v (free_vars settled)) written in
+  if open_metas = [] && written = [] then settled
+  else if open_metas = [] then t_forall (stmt_info node) written settled
   else
     let taken = StringSet.union avoid (names_in settled) in
     let info = stmt_info node in
@@ -4086,7 +4091,45 @@ let generalise ?(avoid = StringSet.empty) node mono outer store =
           (names @ [ name ], chosen @ [ (meta, t_var info name) ]))
         ([], []) open_metas
     in
-    t_forall info names (substitute settled chosen)
+    t_forall info (written @ names) (substitute settled chosen)
+
+(** The type variables a definition's own annotations write, on its
+    parameters and its result, but for those free in `env`, where it is
+    written: an enclosing definition's own `a`, which a parameter of a
+    `def` inside it that writes `a` means, belongs to the enclosing one
+    and is not chosen by each call of the inner one.
+    env -> stmt -> store -> [string] *)
+let written_vars ?(group = []) env node store =
+  (* The group being worked out is in that environment too, at the
+     types its annotations give it, which are what is being generalised. *)
+  let own =
+    List.filter_map
+      (function SFunctionDef (_, name, _, _, _, _, _, _, _) -> Some name | _ -> None)
+      (node :: group)
+  in
+  let enclosing =
+    SMap.fold
+      (fun name binding found ->
+        match binding.btype with
+        (* A `def` not worked out yet is bound at its annotations, which
+           are its own, not a value's of the enclosing scope. *)
+        | TFunction (_, _, _, _, _, Some _, _) -> found
+        | _ when List.mem name own -> found
+        | t -> free_vars (zonk t store) @ found)
+      env []
+  in
+  match node with
+  | SFunctionDef (_, _, params, _, return_type, _, _, _, _) ->
+      let types =
+        List.filter_map (fun (Param (_, _, t, _, _)) -> t) params
+        @ Option.to_list return_type
+      in
+      List.fold_left
+        (fun found t ->
+          List.fold_left (fun found v -> if List.mem v found then found else found @ [ v ]) found
+            (List.filter (fun v -> not (List.mem v enclosing)) (free_vars (resolved store t))))
+        [] types
+  | _ -> []
 
 (** One `(?a, ?b, ...) -> ?r` per definition in the group, all of whose
     variables are fresh. These are what the group's names mean while its
@@ -4379,6 +4422,17 @@ let wrap_hint ?(returned = false) declared actual text store =
 let tuple_position count k =
   let at = if k < 0 then count + k else k in
   if at >= 0 && at < count then Some at else None
+
+(** Whether a loop's body has a `break` that ends that loop: one not
+    inside a loop, a function or a class of its own. [stmt] -> bool *)
+let breaks_loop body =
+  let rec found node =
+    match node with
+    | Walk.NStmt (SBreak _) -> true
+    | Walk.NStmt (SLoop _ | SFunctionDef _ | SClass _) -> false
+    | _ -> List.exists found (Walk.children node)
+  in
+  List.exists (fun s -> found (Walk.NStmt s)) body
 
 (** Checks a return's type against return_type, or -- while one is being
     worked out -- collects it into store's frame, as what `from` says it
@@ -5227,7 +5281,13 @@ and statement_rule ?(discarded = false) statement env return_type acc_type store
             store
         | _ -> store
       in
-      (Some (zonk accumulator store), env, store)
+      (* A loop with no `for` and no `while`, whose body has no `break`
+         of its own, never stops but by a `return`: like a `return` it
+         supplies nothing, so the value it would carry is not held to
+         what the function returns. This is the loop the tail-call pass
+         prints (`-t pyking`), which must check again as written. *)
+      if iterate = None && not (breaks_loop body) then (None, env, store)
+      else (Some (zonk accumulator store), env, store)
   | SBreak (info, value, _) ->
       (* A `break` ends the loop, which is then worth the accumulator
          this turn started with -- or, with a value written, that value,
@@ -7983,7 +8043,7 @@ and infer_definition func_type store =
                 StringSet.empty (def_body other)
             in
             ( store,
-              schemes @ [ (generalise ~avoid other (zonk mono store) outer store, outer) ] ))
+              schemes @ [ (generalise ~avoid ~written:(written_vars ~group (match environment_of store (stmt_sym other) with Some written -> written | None -> body_env) other store) other (zonk mono store) outer store, outer) ] ))
           (store, []) group monotypes
       in
       let outers = List.map snd schemes in
@@ -8005,6 +8065,12 @@ and infer_definition func_type store =
             let store =
               match settled with
               | TForall (_, names, _, _) when settled == scheme ->
+                  let written =
+                    written_vars ~group
+                      (match environment_of store (stmt_sym other) with Some written -> written | None -> body_env)
+                      other store
+                  in
+                  let names = List.filter (fun n -> not (List.mem n written)) names in
                   let open_metas =
                     List.filter
                       (fun meta -> not (StringSet.mem meta outer))

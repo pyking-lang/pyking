@@ -1,0 +1,21 @@
+# Objects handed to the builtins written in Pyking -- `fmap`, the folds,
+# `filter`, `any` -- which the prelude compiles an instance of for the
+# class. The C target used to take another module's class for a
+# datatype it could not see, and refused the program.
+
+use objects
+
+interface Shape:
+    def area(self) -> Int
+
+class Sq(side: Int) implements Shape:
+    override def area(self) -> Int: self.side * self.side
+
+class Rect(w: Int, h: Int) implements Shape:
+    override def area(self) -> Int: self.w * self.h
+
+squares = [Sq(1), Sq(2), Sq(3)]
+shapes: [Shape] = [Sq(3), Rect(2, 5)]
+print(fmap(lam s. s.area(), squares), foldl(lam (t, s). t + s.area(), 0, shapes))
+print(len(filter(lam s. s.area() > 9, shapes)), any(lam s. s.side == 2, squares))
+print(foldr(lam (s, t). t + s.area(), 0, squares), all(lam s. s.area() > 0, shapes))

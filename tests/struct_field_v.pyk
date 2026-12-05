@@ -1,0 +1,15 @@
+# Fields named `v`, which the C targets' constructor functions also
+# named the value they build: the generated C did not compile.
+
+use mutation
+
+mutable struct Box(v: Int)
+struct Pair(v: Int, w: Int)
+
+datatype Shape:
+    Circle(v: Float)
+    Sq(v: Int, n: Int)
+
+b = Box(1)
+b.v := 2
+print(b, Pair(3, 4), Pair(3, 4).v, Circle(1.5), Sq(2, 3))

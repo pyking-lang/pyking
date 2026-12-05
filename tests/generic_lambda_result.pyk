@@ -1,0 +1,13 @@
+# A lambda handed to a generic function whose result is called at once.
+# Java infers a generic method's type variables from what surrounds the
+# call, and here nothing does: the lambda's parameter was taken to be an
+# Object, and `n * 3` did not compile.
+
+def twice(f: (a) -> a) -> (a) -> a:
+    lam x. f(f(x))
+
+def flip(f: (a, b) -> c) -> (b, a) -> c:
+    lam (y, x). f(x, y)
+
+print(twice(lam n. n * 3)(2), twice(lam s. s + "!")("hi"))
+print(flip(lam (s, n). s + string(n))(4, "x"))

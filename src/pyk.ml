@@ -1256,7 +1256,9 @@ let compile_unit ?c_program (unit : Module.t) tmap target path options checked =
        onto its header. *)
     (* The `use` lines are not statements, so they are read back off the
        module's tokens and written above it. *)
-    (Parser.use_lines unit.tokens ^ Syntax.pprint_program unit.stmts options.symbols tmap ^ "\n", [])
+    (Parser.use_lines unit.tokens
+     ^ Syntax.pprint_program (Module.with_qualified_names checked unit.stmts) options.symbols tmap
+     ^ "\n", [])
   else
     let program = Analyses.apply_signatures unit.stmts in
     if Targets.family_of target = Targets.Python then

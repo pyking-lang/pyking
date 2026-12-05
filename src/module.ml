@@ -1372,3 +1372,38 @@ let sigmaps_for module_ sigmaps =
       [] sigmaps
   in
   List.map (fun name -> (name, List.assoc name sigmaps @ classes)) module_.imports
+
+(** The statements with every name `elaborate.ml` made plain written
+    with its `::` again -- `list__fmap` as `list::fmap` -- where the name
+    is a member of a builtin or prelude overload set, or one a module
+    exports under a qualified name: what `-t pyking` prints has to name
+    what the prelude and the modules it imports export, so that it
+    checks again as written. A plain name nothing qualified compiles to
+    is left as it is. (t * 'a) list -> [stmt] -> [stmt] *)
+let with_qualified_names checked stmts =
+  let qualified =
+    List.concat_map snd Builtin.prelude_sets
+    @ List.concat_map snd Builtin.overload_sets
+    @ List.concat_map
+        (fun ((other : t), _) ->
+          List.map (fun (name, _, _) -> name) (Option.value other.sigmap ~default:[]))
+        checked
+    |> List.filter Names.is_qualified
+  in
+  let table = List.map (fun q -> (Names.renamed q, q)) qualified in
+  let back name = match List.assoc_opt name table with Some q -> q | None -> name in
+  let expr e =
+    match e with
+    | Syntax.EVar (i, name, s) -> Syntax.EVar (i, back name, s)
+    | Syntax.EQualified (i, m, name, s) -> Syntax.EQualified (i, m, back name, s)
+    | e -> e
+  in
+  List.map
+    (fun st ->
+      match Walk.map_stmt expr st with
+      | Syntax.SImport (i, m, a, from, fields, s) ->
+          Syntax.SImport (i, m, a, from, List.map (fun (f, n) -> (back f, back n)) fields, s)
+      | Syntax.SFunctionDef (i, name, ps, body, r, s, p, imps, im) ->
+          Syntax.SFunctionDef (i, back name, ps, body, r, s, p, imps, im)
+      | st -> st)
+    stmts

@@ -1,0 +1,31 @@
+# A `def` that writes a type variable on a parameter, and no result
+# type, is as generic as a fully annotated one: the caller chooses `a`
+# (PYKING.md, "Type variables"). It used to be refused at every call
+# ("argument 1 has type Int, but a was expected").
+
+def idf(x: a):
+    x
+
+def app(f: (a) -> b, x: a):
+    f(x)
+
+def twice(f: (a) -> a):
+    lam x. f(f(x))
+
+def first(xs: [a], fallback: a):
+    match xs:
+        case []: fallback
+        case [h, .._]: h
+
+def pair(x: a, y):
+    (x, y)
+
+# An inner `def` writing the enclosing one's `a` means that one: it is
+# not generic on its own.
+def outer(xs: [a]):
+    def inner(y: a): [y] + xs
+    inner(xs[0])
+
+print(idf(1), idf("s"), app(lam n. n + 1, 1), app(lam (s: String). len(s), "abc"))
+print(twice(lam n. n * 3)(2), twice(lam s. s + "!")("hi"), first([], 5), first(["a"], "b"))
+print(pair(1, "x"), pair([true], 2.5), outer([1, 2]), outer(["q"]))

@@ -140,6 +140,10 @@ let rec record_call e names found =
       StringSet.add name found
   | EIf (_, _, then_expr, else_expr, _) ->
       record_call else_expr names (record_call then_expr names found)
+  (* `let x = v in f(x)` -- how desugar_args.ml writes a call whose named
+     arguments are out of order -- waits for nothing after the call
+     either. *)
+  | ELet (_, _, _, _, body, _) -> record_call body names found
   | _ -> found
 
 (** Records the tail calls in one statement.
@@ -255,12 +259,13 @@ let hoist head rest =
 (** Whether this value is another turn rather than an answer: a call the
     loop stands for, or an `if` expression choosing one.
     expr -> context -> bool *)
-let is_going_round e context =
+let rec is_going_round e context =
   match e with
   | ECall (_, EVar (_, name, _), args, _) -> (
       match List.assoc_opt name context.names with
       | Some callee -> List.length args = callee.arity
       | None -> false)
+  | ELet (_, _, _, _, body, _) -> is_going_round body context
   | EIf _ ->
       not
         (StringSet.is_empty
@@ -363,6 +368,12 @@ let rec going_on info e context =
       (* The next turn carries what the body ends in, so saying it is
          leaving it there (PYKING.md, "`loop` loops"). *)
       | Some state -> [ s_expr info state ])
+  | ELet (let_info, target, annotation, value, body, _) when is_going_round body context -> (
+      (* The bindings stay where they are, worked out in order, and the
+         next accumulator is the `let`'s body. *)
+      match going_on info body context with
+      | [ SExprStmt (_, state, _) ] -> [ s_expr info (ELet (let_info, target, annotation, value, state, 0)) ]
+      | _ -> [ s_return info e ])
   | _ -> [ s_return info e ]
 
 (** preferred, or preferred2, preferred3, ... -- the first name the
@@ -515,6 +526,20 @@ let loop_over info names body carried work =
           | carried -> TTuple (info, List.map Option.get carried, 0)
         in
         let sym, work = symbol work in
+        (* A `let` going_on wrapped around the next accumulator is worth
+           the accumulator; it is the one `let` with no symbol yet. *)
+        let work = ref work in
+        let body =
+          Walk.map_stmts
+            (function
+              | ELet (i, t, a, v, b, 0) ->
+                  let let_sym, next = symbol !work in
+                  work := remember next let_sym accumulator;
+                  ELet (i, t, a, v, b, let_sym)
+              | e -> e)
+            body
+        in
+        let work = !work in
         ( SLoop (info, Some target, Some init, None, None, body, sym),
           remember work sym accumulator )
 

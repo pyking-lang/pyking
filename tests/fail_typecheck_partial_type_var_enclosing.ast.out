@@ -1,0 +1,2 @@
+'tests/fail_typecheck_partial_type_var_enclosing.pyk' 10:10-10:15 Type
+  error: argument 1 has type String, but a was expected

@@ -1183,6 +1183,15 @@ let rec expr ctx st scope e =
                 values
           | _ -> values
         in
+        (* `Arrays.asList(null)` takes the one `null` -- the unit `()` --
+           for its whole varargs array, and fails at run time; cast, it
+           is the one element it is. *)
+        let values =
+          match (values, t) with
+          | [ v ], TList (_, el, _) when v.text = "null" ->
+              [ atom (Printf.sprintf "(%s) null" (jt { ctx with erase = true } ~boxed:true el)) ]
+          | _ -> values
+        in
         ( atom
             (Printf.sprintf "java.util.Arrays.asList(%s)"
                (String.concat ", " (List.map (fun (v : jexpr) -> v.text) values))),
@@ -1573,6 +1582,15 @@ and arguments ctx st scope m ps args =
         | Some (TFunction (_, fps, fr, _, _, _, _)) when m.external_ -> callback ctx st scope a fps fr
         | Some p -> poly_argument ctx st scope a p
         | None -> expr ctx st scope a
+      in
+      (* A lambda handed to a generic method has no type Java can infer
+         where nothing else fixes the method's variables -- its result
+         called at once, `twice(n -> n * 3).apply(2)`, makes them Object
+         -- so it is cast to the type it has at this call. *)
+      let v =
+        match m.mtype with
+        | TForall _ -> typed_value ctx (type_of ctx scope a) v
+        | _ -> v
       in
       (out @ [ v ], st))
     ([], st)

@@ -346,3 +346,9 @@ val found_implementation :
   string ->
   Lexer.info ->
   string
+
+(** The statements with every name `elaborate.ml` made plain written
+    with its `::` again -- `list__fmap` as `list::fmap` -- so that what
+    `-t pyking` prints (from `pyk` or the playground) checks again as
+    written. *)
+val with_qualified_names : (t * 'a) list -> Syntax.stmt list -> Syntax.stmt list

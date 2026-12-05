@@ -1,0 +1,29 @@
+# The tail-call pass makes a tail-recursive function a `loop` with no
+# `for`, no `while` and no `break`, left only by `return`. Such a loop
+# never stops on its own, so it gives the function no value of its own:
+# the function returns what its `return`s give. `-t pyking` prints that
+# loop, and the printed program must check and run as written
+# (`pyking_rerun`), whatever the loop carries.
+
+def sum_to(n: Int, acc: Int) -> Int:
+    if n == 0 then acc else sum_to(n - 1, acc + n)
+
+def countdown(n: Int) -> String:
+    match n:
+        case 0: "liftoff"
+        case k: countdown(k - 1)
+
+def parity(n: Int) -> String:
+    def even(m: Int) -> Bool: if m == 0 then true else odd(m - 1)
+    def odd(m: Int) -> Bool: if m == 0 then false else even(m - 1)
+    if even(n) then "even" else "odd"
+
+# A plain `loop` that is left by `return` alone carries an Int, and the
+# function returns a String.
+def mixed(n):
+    loop x = 0:
+        if x > n:
+            return "done at " + string(x)
+        x + 1
+
+print(sum_to(60000, 0), countdown(50000), parity(10), parity(7), mixed(3))

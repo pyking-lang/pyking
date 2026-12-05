@@ -912,7 +912,8 @@ let compile_modules main target =
   | Targets.Pyking ->
       per_unit (fun unit tmap ->
           [ (unit.Module.name ^ ".pyking.pyk",
-             Parser.use_lines unit.tokens ^ Syntax.pprint_program unit.stmts false tmap ^ "\n") ])
+             Parser.use_lines unit.tokens
+             ^ Syntax.pprint_program (Module.with_qualified_names checked unit.stmts) false tmap ^ "\n") ])
   | Targets.Python ->
       per_unit (fun unit tmap ->
           let context = Module.context checked unit in
@@ -1096,7 +1097,7 @@ let compile_source source target name =
                    back off the source's tokens. *)
                 (try Parser.use_lines (Lexer.lexing name (Lexer.chars_of_string source))
                  with _ -> "")
-                ^ Syntax.pprint_program program false (Some tmap) ^ "\n" ) ]
+                ^ Syntax.pprint_program (Module.with_qualified_names [] program) false (Some tmap) ^ "\n" ) ]
         else
           (* A `def name : type` line is another spelling of the
              annotations a header could carry, so it is folded onto the

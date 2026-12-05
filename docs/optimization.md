@@ -151,6 +151,7 @@ Inside, each tail position becomes what the loop needs:
 | tail position | becomes |
 |---|---|
 | a call to the function itself | the next accumulator — its arguments, as the block's last expression |
+| `let x = v in` a call to the function itself — how a call with named arguments out of order is written | the same `let`s around the next accumulator, so the arguments are still worked out in the order written |
 | any other expression, or `return e` | `return e` |
 | an `if` / `match` | the same statement, with every branch rewritten |
 | an `if` with no `else` | an `else` that `return`s `()` — the path that ran no branch is the one the function returned nothing from |
