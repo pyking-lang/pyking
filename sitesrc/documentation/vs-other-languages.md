@@ -117,6 +117,7 @@ What differs:
 | `case [first, ..rest]:` | `case [first, *rest]:` |
 | `"n = $n"` or `"n = ${n + 1}"` | `f"n = {n}"` or `f"n = {n + 1}"` |
 | `printsl(x)`, `eprint(x)` | `print(x, end="")`, `print(x, file=sys.stderr)` |
+| `fs.read_text(p)`, `fs.list_dir(p)`, `fs.path.join(a, b)` | `open(p).read()`, `sorted(os.listdir(p))`, `os.path.join(a, b)` |
 | `public def area(s: Shape) -> Float:` | every top-level name is exported |
 | `datatype`, `struct`, `let`, `loop`, `use` | no counterpart |
 
@@ -127,7 +128,7 @@ Some Python features are not in Pyking at all:
 | `try`, `except`, `raise` | return an `Option` or a `Result`, and pass one on with `?`; `panic("...")` stops the program |
 | `x if x is not None else d` | `x ?? d`, for an `Option` or a `Result` |
 | `int(s)` raising `ValueError` | `int(s)` is 0, `int(s, -1)` is -1, and `int_option(s)` is `None`, where `s` is no number |
-| `with` | none |
+| `with open(p) as f:` | `fs.with_reader(p, f, default)` and `fs.with_writer`, which close the file when `f` returns; `fs.for_lines(p, f)` and `fs.fold_lines` for a line at a time |
 | decorators (`@cache`) | none; call the wrapping function yourself |
 | `*args`, `**kwargs` | a list parameter; default parameters and named arguments exist |
 | `yield`, generators | build a list, or use `loop` |

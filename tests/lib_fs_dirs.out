@@ -1,0 +1,35 @@
+Ok(()) Error(AlreadyExists("top")) false
+Error(NotFound("no/such/parent")) Ok(()) true
+true Error(AlreadyExists("file")) Error(AlreadyExists("file"))
+["C.txt", "_x", "a.txt", "b.txt", "inner"]
+["top/C.txt", "top/_x", "top/a.txt", "top/b.txt", "top/inner"]
+Error(NotFound("nothing")) Error(NotADirectory("file")) ["(none)"]
+["b"] Ok([])
+["top/C.txt", "top/_x", "top/a.txt", "top/b.txt", "top/inner", "top/inner/deep.md", "top/inner/more", "top/inner/more/far.txt", "top/inner/z.txt"]
+Error(NotFound("nothing")) ["a/b", "a/b/c"]
+["top/C.txt", "top/a.txt", "top/b.txt"]
+["top/C.txt", "top/a.txt", "top/b.txt", "top/inner/more/far.txt", "top/inner/z.txt"]
+["top/inner/deep.md", "top/inner/more", "top/inner/z.txt"] ["top/C.txt", "top/a.txt", "top/b.txt"] ["top/a.txt", "top/b.txt"] ["top/C.txt"]
+["top/C.txt", "top/_x", "top/a.txt", "top/b.txt", "top/inner", "top/inner/deep.md", "top/inner/more", "top/inner/more/far.txt", "top/inner/z.txt"] [] ["top/a.txt"] []
+[] ["file"] ["top/a.txt", "top/b.txt"]
+Error(NotFound("nothing")) Error(IsADirectory("top/inner")) true false
+Error(DirectoryNotEmpty("top/inner")) Error(NotADirectory("top/a.txt")) Error(NotFound("nothing"))
+true []
+Ok(()) Ok(()) true false
+Error(NotFound("nothing")) Error(NotADirectory("top/a.txt"))
+true a.txt false
+Error(NotFound("nothing")) true
+true other
+true other Error(NotFound("nothing"))
+true ["far.txt"] false
+true other Error(NotFound("nothing"))
+Error(IsADirectory("top")) Error(NotFound("no_dir/x"))
+true true other
+true true
+inner/deep.md Error(NotFound("nothing")) Error(NotADirectory("moved.txt"))
+true Ok(()) false false
+true true 0 true
+true true
+true true
+true true
+true true false false

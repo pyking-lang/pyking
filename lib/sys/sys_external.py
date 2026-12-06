@@ -29,3 +29,28 @@ def prog_path():
 def host_exit(code):
     _sys.stdout.flush()
     _sys.exit(code)
+
+
+def os():
+    platform = _sys.platform
+    if platform.startswith("linux"):
+        return "linux"
+    if platform == "darwin":
+        return "macos"
+    if platform in ("win32", "cygwin"):
+        return "windows"
+    if platform.startswith("freebsd"):
+        return "freebsd"
+    return "unknown"
+
+
+def current_dir():
+    return _os.getcwd()
+
+
+def host_set_current_dir(path):
+    try:
+        _os.chdir(path)
+    except OSError as problem:
+        return problem.strerror or str(problem)
+    return ""

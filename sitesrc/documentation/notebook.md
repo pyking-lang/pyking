@@ -122,7 +122,7 @@ def f(x): ...
 | (none) | editable and runnable |
 | `readonly` | runnable, but not editable |
 | `error` | meant to be refused: the error is shown as the expected result |
-| `norun` | highlighted code only, not run, for a fragment |
+| `norun` | shown as a cell, highlighted, with its output where a stdout block gives one, but with no Run button and not editable: for a fragment, or a program that needs what a browser has not, such as files |
 | `playground` | on this website, given a Try in playground button; a notebook ignores it |
 
 Each cell is **a whole program**, run on its own. A name defined in one

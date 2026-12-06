@@ -44,6 +44,35 @@ public final class SysExternal {
         }
     }
 
+    public static String os() {
+        String name = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        if (name.startsWith("linux")) return "linux";
+        if (name.startsWith("mac") || name.startsWith("darwin")) return "macos";
+        if (name.startsWith("windows")) return "windows";
+        if (name.startsWith("freebsd")) return "freebsd";
+        return "unknown";
+    }
+
+    // A JVM cannot change the directory it works in, so the one a
+    // program has chosen is kept in the system property `pyking.cwd`,
+    // which FsExternal resolves every relative path against. A property
+    // rather than a field: FsExternal then needs nothing of this class.
+    public static String current_dir() {
+        return System.getProperty("pyking.cwd", System.getProperty("user.dir", ""));
+    }
+
+    public static String host_set_current_dir(String path) {
+        java.nio.file.Path wanted = java.nio.file.Paths.get(current_dir()).resolve(path);
+        if (!java.nio.file.Files.exists(wanted)) return "No such file or directory";
+        if (!java.nio.file.Files.isDirectory(wanted)) return "Not a directory";
+        try {
+            System.setProperty("pyking.cwd", wanted.toRealPath().toString());
+        } catch (java.io.IOException problem) {
+            return problem.getMessage() == null ? problem.toString() : problem.getMessage();
+        }
+        return "";
+    }
+
     public static void host_exit(int code) {
         System.out.flush();
         System.exit(code);

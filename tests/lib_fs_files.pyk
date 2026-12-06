@@ -1,0 +1,61 @@
+# fs: whole files, and what is at a path. Every name is relative, so it
+# lands in the directory the case runs in -- a temporary one of its own.
+
+import fs
+
+# read_lines and write_lines, which split and join as text.lines does.
+print(fs.write_lines("list.txt", ["milk", "", "eggs"]), fs.read_text("list.txt") == "milk\n\neggs\n")
+print(fs.read_lines("list.txt"), fs.read_lines_result("list.txt"))
+print(fs.write_text("crlf.txt", "a\r\nb\rc\n\nd"), fs.read_lines("crlf.txt"))
+print(fs.write_lines("empty.txt", []), fs.read_lines("empty.txt"), fs.size("empty.txt"))
+print(fs.read_lines("nothing.txt"), fs.read_lines("nothing.txt", ["(none)"]), fs.read_lines_result("nothing.txt"))
+
+# append_text makes the file, then adds to it.
+print(fs.append_text("log.txt", "one\n"), fs.append_text_result("log.txt", "two\n"), fs.read_text("log.txt") == "one\ntwo\n")
+print(fs.append_text_result("no_dir/log.txt", "x"))
+
+# create_new claims a name once.
+print(fs.create_new_result("lock", "mine"), fs.create_new_result("lock", "yours"), fs.create_new("lock", "x"))
+print(fs.read_text("lock"))
+
+# UTF-8 both ways, and a file that is not UTF-8.
+print(fs.write_text("utf8.txt", "Håll 👑"), fs.read_text("utf8.txt"), fs.size("utf8.txt"))
+
+# What is at a path.
+fs.create_dir("box")
+print(fs.is_file("list.txt"), fs.is_file("box"), fs.is_file("nothing"))
+print(fs.is_dir("box"), fs.is_dir("list.txt"), fs.is_dir("nothing"), fs.is_dir("."))
+print(fs.exists("list.txt"), fs.exists("box"), fs.is_symlink("list.txt"))
+
+match fs.metadata("utf8.txt"):
+    case Some(m): print(m.is_file, m.is_dir, m.is_symlink, m.size, m.modified > 1000000000, m.readonly)
+    case None: print("no metadata")
+match fs.metadata_result("box"):
+    case Ok(m): print(m.is_file, m.is_dir, m.size)
+    case Error(problem): print(fs.message(problem))
+print(fs.metadata("nothing"), fs.metadata_result("nothing"))
+print(fs.size("list.txt"), fs.size("nothing"), fs.size("nothing", -1), fs.size("box"))
+print(fs.modified("list.txt") > 1000000000, fs.modified("nothing"), fs.modified("nothing", -1))
+
+# Symbolic links.
+print(fs.symlink("list.txt", "link.txt"), fs.symlink_result("list.txt", "link.txt"))
+print(fs.is_symlink("link.txt"), fs.is_file("link.txt"), fs.read_text("link.txt") == fs.read_text("list.txt"))
+print(fs.read_link("link.txt"), fs.read_link_result("list.txt"), fs.read_link_result("nothing"), fs.read_link("list.txt", "?"))
+match fs.metadata("link.txt"):
+    case Some(m): print(m.is_file, m.is_symlink)
+    case None: print("no metadata")
+print(fs.symlink("nowhere", "dangling"), fs.is_symlink("dangling"), fs.is_file("dangling"), fs.metadata("dangling"))
+
+# Read-only.
+print(fs.set_readonly("lock", true), fs.write_text_result("lock", "lost"), fs.read_text("lock"))
+match fs.metadata("lock"):
+    case Some(m): print(m.readonly)
+    case None: print("no metadata")
+print(fs.set_readonly_result("lock", false), fs.write_text("lock", "back"), fs.read_text("lock"))
+print(fs.set_readonly_result("nothing", true))
+
+# canonical, against the directory the program runs in.
+import sys
+print(fs.canonical(".") == fs.canonical(sys.current_dir()), fs.canonical("box/../list.txt") == fs.canonical("list.txt"))
+print(fs.canonical("link.txt") == fs.canonical("list.txt"), fs.canonical("nothing"), fs.canonical("nothing", "?"))
+print(fs.canonical_result("nothing"), fs.path.is_absolute(fs.canonical("box")))

@@ -10,6 +10,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The website has a page "Working with files" (Documentation): a
+  tutorial on `sys` and `fs`, a task at a time -- arguments, the
+  environment and the exit code, whole files, failures and `?`, paths,
+  directories, big files a line at a time, links, a complete program,
+  and the Python each function replaces.
+- `fs` is a whole library for files and directories, on every target
+  but the browser, where each function fails with `Unsupported`:
+  - whole files: `read_lines`, `write_lines`, `append_text` and
+    `create_new`, which makes a file only where nothing is there;
+  - what is at a path: `is_file`, `is_dir`, `is_symlink`, `metadata`
+    (a `Metadata` struct), `size`, `modified`, `set_readonly`,
+    `canonical`, `symlink` and `read_link`;
+  - directories: `list_dir` and `list_paths`, sorted on every target,
+    `walk`, `glob` (`*`, `?`, `[a-z]`, `**`), `create_dir`,
+    `create_dir_all`, `remove_file`, `remove_dir`, `remove_dir_all`,
+    `remove`, `rename`, `move` (copying across filesystems),
+    `copy_file`, `copy_dir_all`, `temp_dir`, `make_temp_dir` and
+    `make_temp_file`;
+  - a line at a time: `fold_lines`, `for_lines` and `count_lines`, and
+    `with_reader`, `with_writer` and `with_appender`, which hand a
+    function a `Reader` or a `Writer` (`read_line`, `read_line_option`,
+    `read_chars`, `read_rest`, `is_eof`, `write`, `write_line`, `flush`)
+    and close the file when it returns. A reader used after that fails
+    with the new `FsError` case `Closed`;
+  - the submodule `fs.path`: `join`, `join_all`, `parent`, `file_name`,
+    `stem`, `extension`, `with_extension`, `is_absolute`, `normalize`,
+    `components`, `relative_to`, `native` and `separator`, which never
+    touch the disk and so work in a browser too. Paths are written with
+    `/`; on Windows `\` and `C:\` are read as well.
+
+  Each function that can fail has a `_result` twin, as `read_text` has.
+  Among the C targets, what answers a list, and `walk`, `glob`,
+  `copy_dir_all`, `remove_dir_all` and `move`, which are built on one,
+  need `c23-gc`. The C host has a Windows branch, with UTF-16 paths.
+- `sys.os()` -- `"linux"`, `"macos"`, `"windows"`, `"freebsd"`,
+  `"browser"` or `"unknown"` -- and `sys.current_dir()`,
+  `sys.set_current_dir(path)` and `sys.set_current_dir_result(path)`.
+  They reach plain C and Java too. A JVM cannot change its directory,
+  so on Java `fs` resolves relative paths against the one the program
+  set.
 - `?` and `??`, for Options and Results. `e?` is an Option's or a
   Result's value, or the function it is in returns the `None` or the
   `Error` at once, as Rust's `?` does: `h = half(n)?`. `a ?? b` is the
@@ -62,14 +102,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one that is not UTF-8 fails alike everywhere, and keeps its line
   endings: Python's target used to turn `\r\n` into `\n`. `fs.exists`
   of a directory is false on the C targets too.
+- `fs`'s functions call the path they take `name` rather than `path`,
+  and so do the cases of `FsError` (`NotFound(name)`): `path` is now
+  the submodule `fs.path`, and a submodule's name is taken in the whole
+  of its module. Only a call written with the argument's name, or a
+  field read by its name, changes. `fs.message` says "not a directory"
+  for `NotADirectory`. `fs` imports `list`, `text` and `sys`.
 - `sys.exit` answers whatever type is wanted where it stands, as
   `panic` does: `n = if ok then 5 else sys.exit(1)`.
 - A `return` gives the statement it ends no value, as `break` does,
   rather than the value it returns: a branch that returns sits beside
   any other.
+- A `norun` Pyking block in a notebook, and on the website where a
+  stdout block follows it, is shown as a cell -- highlighted, with its
+  stdout in it -- but with no Run button and not editable. It used to
+  be a plain block, without highlighting on the website.
 
 ### Fixed
 
+- On the C targets, a polymorphic function used at the unit type --
+  `sys.exit(1)` as a statement, or `def same(x: a) -> a` called with
+  `()` -- compiles: its instance was written to answer `int` where its
+  calls expected `void`, and the C compiler refused the program
+  ("conflicting types for 'sys_exit_mu'").
+- The debugger no longer stops on a statement the compiler wrote in
+  rather than one in a file -- the `import option` put in front of a
+  library module that uses `Option`. A program that imports `sys` and
+  is launched with "stop on entry" stopped first at line 0 of
+  `<option>` rather than at its own first line.
 - A plain `loop` that never breaks gives no value, so a function ending
   in one returns what its `return`s give. Every tail-recursive function
   printed with `-t pyking` was refused when checked again ("'f' returns

@@ -1,0 +1,18 @@
+notes/june.txt notes/june.txt
+a a/ /etc
+true false false
+false a\b/c
+Some("notes/2024") Some("notes")
+Some("/") None Some("")
+None Some("a") Some("/a")
+Some("june.txt") Some("notes")
+None None None
+None Some("cödé.txt")
+Some("report.tar") Some("gz")
+Some(".bashrc") None
+Some("README") None Some("")
+None None
+notes/june.md README.md
+a.tar /
+dir.bak .bashrc.old
+a/b /

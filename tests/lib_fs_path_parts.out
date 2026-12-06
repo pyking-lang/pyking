@@ -1,0 +1,16 @@
+src/lib/fs.pyk 
+/b/c
+["/", "usr", "local", "bin"] ["src", "main.pyk"]
+[] [] ["..", "x"]
+a/./b/../c//d/ -> a/c/d
+../x/.. -> ..
+/.. -> /
+a/.. -> .
+ -> .
+/ -> /
+./ -> .
+a/b/../../.. -> ..
+/a/../../b -> /b
+Some("notes/a.txt")
+None Some("")
+None Some("c")

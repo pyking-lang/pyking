@@ -3,7 +3,9 @@
 // notebook's own cells (tools/notebook/assets/notebook.js, mountCells).
 // The fences mean what they mean in a notebook (tools/notebook/README.md):
 // `readonly` and `error` are kept as data attributes, `norun` leaves the
-// block as highlighted code, and a ```stdin or ```args block just before
+// block as highlighted code (in a piece of a notebook, below, it is a
+// cell with no Run button instead, with its stdout block shown in it, as
+// notebook.js makes it), and a ```stdin or ```args block just before
 // a cell fills in that cell's input and is not shown on its own. One word
 // is the site's own: `playground` puts a "Try in playground" link
 // below the block -- a cell, or with `norun` the highlighted code --

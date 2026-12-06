@@ -1,0 +1,18 @@
+# sys: the operating system and the directory the program works in,
+# which relative paths are looked for in -- by fs too, on every target.
+
+import sys
+import fs
+
+print(sys.os() == "linux" or sys.os() == "macos" or sys.os() == "freebsd")
+here = sys.current_dir()
+print(fs.path.is_absolute(here), fs.is_dir(here))
+print(sys.set_current_dir_result("no_such_dir"), sys.set_current_dir("no_such_dir"), sys.current_dir() == here)
+fs.write_text("plain.txt", "")
+print(sys.set_current_dir_result("plain.txt"))
+fs.create_dir_all("inner/deeper")
+fs.write_text("inner/note.txt", "inside")
+print(sys.set_current_dir("inner"), fs.path.file_name(sys.current_dir()), fs.read_text("note.txt"))
+print(fs.list_dir("."), fs.is_dir("deeper"), fs.canonical("note.txt") == fs.path.join(sys.current_dir(), "note.txt"))
+fs.write_text("deeper/made.txt", "made")
+print(sys.set_current_dir_result(".."), sys.current_dir() == here, fs.read_text("inner/deeper/made.txt"))

@@ -4273,10 +4273,8 @@ and qualified_fn ctx alias field =
 and instance ctx st info f result args =
   if not f.generic then (f.cname, st)
   else
-    let vars, ps, r = function_parts f.ftype in
-    let bound = matching [] r result in
-    let bound = List.fold_left2 (fun b p a -> matching b p a) bound ps (if List.length args = List.length ps then args else ps) in
-    let sigma = List.map (fun v -> (v, Option.value (List.assoc_opt v bound) ~default:(TTuple (info, [], 0)))) vars in
+    let _, ps, r = function_parts f.ftype in
+    let sigma = instance_sigma info f result args in
     match List.assoc_opt f.cname st.templates with
     | None when not f.lifted ->
         (* Another module's: that module compiles the instance, which is
@@ -4310,6 +4308,27 @@ and instance ctx st info f result args =
         let sigma = sigma @ template.t_sigma in
         if StringSet.mem name st.instances then (name, st)
         else (name, { st with instances = StringSet.add name st.instances; pending = st.pending @ [ (name, f.cname, sigma) ] })
+
+(** The types a polymorphic function f's variables are at a call that
+    answers result from args: each variable nothing settles is the unit
+    type. info -> fn -> typ -> [typ] -> [(string, typ)] *)
+and instance_sigma info f result args =
+  let vars, ps, r = function_parts f.ftype in
+  let bound = matching [] r result in
+  let bound = List.fold_left2 (fun b p a -> matching b p a) bound ps (if List.length args = List.length ps then args else ps) in
+  List.map (fun v -> (v, Option.value (List.assoc_opt v bound) ~default:(TTuple (info, [], 0)))) vars
+
+(** Whether the C function a call to f reaches answers nothing: f
+    answers the unit type, or f is polymorphic and its instance at this
+    call does -- `sys.exit(1)` as a statement -- which is then compiled
+    as a void function (function_of), in whichever module it is.
+    info -> fn -> typ -> [typ] -> bool *)
+and instance_void info f result args =
+  f.void
+  || f.generic
+     &&
+     let _, _, r = function_parts f.ftype in
+     is_unit (substitute (instance_sigma info f result args) r)
 
 (** A def used as a value: its closure, an environment beside it on the
     stack where it captures anything. ctx -> state -> scope -> expr -> fn
@@ -4443,6 +4462,7 @@ and call ctx st scope e func args =
       let bound = settle bound 4 in
       let expected = List.map (fun p -> Some (substitute bound p)) ps in
       let target, st = instance ctx st info f result (List.map (substitute bound) ps) in
+      let void = instance_void info f result (List.map (substitute bound) ps) in
       let values, steps, st =
         if f.host then host_arguments ctx st scope info ps args else in_order ~expected ctx st scope args
       in
@@ -4451,7 +4471,7 @@ and call ctx st scope e func args =
         if f.lifted then Printf.sprintf "%s(%s%s)" target (marker "A" target (if texts = [] then "0" else "1")) (String.concat ", " texts)
         else Printf.sprintf "%s(%s)" target (String.concat ", " texts)
       in
-      let call = if f.void then Printf.sprintf "(%s, 0)" text else text in
+      let call = if void then Printf.sprintf "(%s, 0)" text else text in
       (sequenced steps (atom call), st)
   | None ->
       let pieces, steps, st = in_order ctx st scope (func :: args) in
@@ -5686,7 +5706,12 @@ and is_static st name = StringSet.mem ("static$" ^ name) st.taken
     ctx -> state -> scope -> string -> [param] -> [stmt] -> typ -> bool
     -> bool -> (cfunc, state) *)
 and function_of ctx st scope cname params body t public lifted =
-  let _, ps, r = function_parts (substitute ctx.sigma t) in
+  (* The variables are substituted inside the def's `forall`, which binds
+     them: an instance is the def at the types ctx.sigma gives them, and
+     one whose result is the unit type is a void function, as its calls
+     expect (instance_void). *)
+  let _, ps, r = function_parts t in
+  let ps = List.map (substitute ctx.sigma) ps and r = substitute ctx.sigma r in
   let ps = if List.length ps = List.length params then ps else List.map (fun _ -> TUnknown (no_info, 0)) params in
   let saved_temps = st.temps and saved_pre = st.pre in
   let saved_void = StringSet.mem "pyk$void" st.taken in

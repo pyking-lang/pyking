@@ -1,0 +1,24 @@
+14
+Ok(["alpha", "beta", "", "gamma"])
+7 Error(NotFound("nothing"))
+4 Ok(4) -1
+found beta
+true
+Error(NotFound("nothing")) Error(IsADirectory("."))
+true
+50000 1250025000
+Some("gamma")
+None
+Some("default") Error(NotFound("nothing"))
+Error(IsADirectory("."))
+[Ok(Some("alpha")), Ok(Some("beta")), Ok(Some("")), Ok(Some("gamma")), Ok(None)]
+(false, "alp", "ha", "beta\n\ngamma", true, "(end)", "")
+("hé", "llo ", Ok(""), true, "!")
+Ok("héllo wörld 👑!")
+data.txt Error(Closed("data.txt")) (closed) true Error(Closed("data.txt"))
+Ok([true, true, true, true])
+true Error(NotFound("no_dir/out.txt"))
+true ["ab", "c", "d"]
+Ok(Ok(())) true
+true replaced
+Error(Closed("out.txt")) false Error(Closed("out.txt")) true

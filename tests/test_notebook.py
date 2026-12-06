@@ -250,9 +250,11 @@ check("quiz 3: its question inside, one point per right answer, one attempt",
       && quiz3.alternatives.length === 5 && quiz3.alternatives[4].text.includes("OCaml")
       && quiz3.answers.map((a) => a.correct).join() === "false,true,false,true,false",
       JSON.stringify(quiz3).slice(0, 300));
-check("examples under ordinary cells: one shown, one with input and stderr",
-      nb.examples.length === 2 && nb.examples[0].tests[0].output.text === "my out"
-      && nb.examples[1].tests[0].stdin === "echo me\n" && nb.examples[1].tests[0].error !== null,
+check("examples under cells: a norun one shown, one shown, one with input and stderr",
+      nb.examples.length === 3 && nb.examples[0].cell === null
+      && nb.examples[0].part !== undefined && nb.examples[0].tests[0].output.text === "shown, not run"
+      && nb.examples[1].tests[0].output.text === "my out"
+      && nb.examples[2].tests[0].stdin === "echo me\n" && nb.examples[2].tests[0].error !== null,
       JSON.stringify(nb.examples).slice(0, 300));
 
 // 1c. The fence header's attributes, and the grading arithmetic.

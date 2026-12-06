@@ -105,3 +105,55 @@ public def env_has(name:String) -> Bool:
 public def exit(code: Int) -> a:
     host_exit(code)
     panic("sys.exit: the program went on after it ended")
+
+
+## Makes `path` the directory the program works in, saying why where it
+## cannot. Relative paths are looked for there from then on, by every
+## part of the program: it changes the whole process.
+##
+## # Parameters
+## - `path`: the directory, relative to the current one, or absolute.
+##
+## # Returns
+## `Ok(())`, or `Error` with the host's words for why not: the directory
+## is not there, it is a file, the program may not enter it, or -- in a
+## browser -- there is no filesystem.
+##
+## # Examples
+## ```pyking norun
+## import sys
+## print(sys.set_current_dir_result("no-such-directory") == Ok(()))
+## ```
+## ```stdout
+## false
+## ```
+public def set_current_dir_result(path: String) -> Result((), String):
+    problem = host_set_current_dir(path)
+    if problem == "" then Ok(()) else Error(problem)
+
+
+## Makes `path` the directory the program works in. Relative paths are
+## looked for there from then on, by every part of the program: it
+## changes the whole process.
+##
+## # Parameters
+## - `path`: the directory, relative to the current one, or absolute.
+##
+## # Returns
+## `true` where it did, `false` where it could not;
+## `set_current_dir_result` says why. A program may leave the answer
+## unused.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## import sys
+## fs.create_dir("work")
+## if sys.set_current_dir("work"):
+##     print(fs.path.file_name(sys.current_dir()))
+## ```
+## ```stdout
+## Some("work")
+## ```
+public def set_current_dir(path: String) -> Bool:
+    host_set_current_dir(path) == ""

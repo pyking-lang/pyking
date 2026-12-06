@@ -1,0 +1,31 @@
+# fs.path: taking paths apart and putting them together, without
+# touching the disk. Nothing here builds a list, so it runs on plain C
+# too; lib_fs_path_parts.pyk has the functions that answer or take one.
+# The program runs on Linux, macOS or FreeBSD, where `\` is an ordinary
+# character, so every answer is the same on every target.
+
+import fs
+
+print(fs.path.join("notes", "june.txt"), fs.path.join("notes/", "june.txt"))
+print(fs.path.join("", "a"), fs.path.join("a", ""), fs.path.join("a", "/etc"))
+print(fs.path.is_absolute("/etc"), fs.path.is_absolute("etc"), fs.path.is_absolute(""))
+print(fs.path.is_absolute("C:\\x"), fs.path.join("a\\b", "c"))
+
+print(fs.path.parent("notes/2024/june.txt"), fs.path.parent("notes//june.txt"))
+print(fs.path.parent("/etc"), fs.path.parent("/"), fs.path.parent("june.txt"))
+print(fs.path.parent(""), fs.path.parent("a/b/"), fs.path.parent("/a/b//"))
+
+print(fs.path.file_name("notes/june.txt"), fs.path.file_name("notes/"))
+print(fs.path.file_name("/"), fs.path.file_name("a/.."), fs.path.file_name("."))
+print(fs.path.file_name(""), fs.path.file_name("ünï/cödé.txt"))
+
+print(fs.path.stem("a/report.tar.gz"), fs.path.extension("a/report.tar.gz"))
+print(fs.path.stem(".bashrc"), fs.path.extension(".bashrc"))
+print(fs.path.stem("README"), fs.path.extension("README"), fs.path.extension("a."))
+print(fs.path.stem("/"), fs.path.extension("dir.d/file"))
+
+print(fs.path.with_extension("notes/june.txt", "md"), fs.path.with_extension("README", "md"))
+print(fs.path.with_extension("a.tar.gz", ""), fs.path.with_extension("/", "x"))
+print(fs.path.with_extension("dir/", "bak"), fs.path.with_extension(".bashrc", "old"))
+
+print(fs.path.native("a/b"), fs.path.separator)

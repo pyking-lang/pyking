@@ -782,11 +782,18 @@ let reached t run s =
       in
       ({ t with lines = index_breakpoints t.breakpoints }, stops, events)
 
-(** Whether a statement in a run is where the goal stops.
+(** Whether a statement is one the parser wrote rather than one in a
+    file -- the `import option` put in front of a module that uses
+    `Option` (parser.ml, with_library_datatype) -- and so has no line
+    to stop at. stmt -> bool *)
+let unplaced s = (stmt_info s).Lexer.row1 = 0
+
+(** Whether a statement in a run is where the goal stops: never one
+    with no line, nor library code where it is stepped over.
     t -> goal -> stmt -> int -> bool -> bool *)
 let goal_stops t goal s depth continuing =
   let library = t.just_my_code && t.is_library (stmt_info s).file in
-  if library || continuing then false
+  if library || continuing || unplaced s then false
   else
     match goal with
     | Free -> false
@@ -861,7 +868,7 @@ let advance t steps =
                 let library = t.just_my_code && t.is_library (stmt_info s).file in
                 let halt reason = (stop t reason, events @ [ Stopped reason ]) in
                 if stops <> [] then halt (Breakpoint stops)
-                else if t.pause && not library then halt Paused
+                else if t.pause && not library && not (unplaced s) then halt Paused
                 else if goal_stops t goal s depth continuing then
                   halt (if goal = Entry_goal then Entry else Step)
                 else go { t with runs = (step_run run, Some s) :: outer } (n - 1) events)

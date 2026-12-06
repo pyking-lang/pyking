@@ -219,7 +219,7 @@ export function structure(parts, cells) {
             if (pending.args !== undefined && cell.args === null) cell.args = pending.args;
           }
           pending = {};
-          owner = { kind: "cell", cell: part.cell, line: part.line, tests: [] };
+          owner = { kind: "cell", cell: part.cell, part: part.index, line: part.line, tests: [] };
           examples.push(owner);
           break;
         }

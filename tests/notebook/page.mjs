@@ -166,6 +166,16 @@ const STUDENT = [`(async () => { ${HELPERS}
     if (field) type(before);
     for (const el of hiders) el.classList.add("pkn-hidden");
   }
+  const norun = $$(".pkn-cell.pkn-norun");
+  const printed = norun.find((c) => c.innerText.includes('print("shown, not run")'));
+  check("a norun block is a cell, highlighted and read-only, with no Run button",
+    norun.length >= 4 && norun.every((c) => !$(".pkn-run", c) && $(".pkn-cell-tags .pkn-copy", c))
+    && nb.shown.every((c) => !c.editor || c.editor.getReadOnly())
+    && !nb.cells.some((c) => c.element.classList.contains("pkn-norun")),
+    norun.length + " norun cells");
+  check("and what a norun block prints stands in its cell, as a run cell's does",
+    printed && $(".pkn-cell-main > .pkn-io-stdout", printed)?.innerText.includes("shown, not run"),
+    printed?.innerHTML.slice(0, 300));
   check("an ordinary cell's visible stdout is shown, a hidden one not",
     $$(".pkn-io-stdout").some((b) => b.innerText.includes("my out"))
     && !$$(".pkn-io").some((b) => b.innerText.includes("echo me"))

@@ -2,8 +2,9 @@
    program that imports it declares these from the signatures, so there
    is no header to write here: a name is <module>_<field>.
 
-   Plain C (c89, c99, c23) has `host_exit` alone, which sys.pyk's
-   `exit` calls: `args` and `env` answer a
+   Plain C (c89, c99, c23) has `host_exit`, which sys.pyk's `exit`
+   calls, and `os`, `current_dir` and `host_set_current_dir`, which are
+   scalar: `args` and `env` answer a
    list, which plain C has no heap for, so a program using either does
    not build there (docs/libraries.md).
 
@@ -16,15 +17,37 @@
    pyk_sys_start, which is how `args`, `prog_name` and `prog_path` see
    it. */
 
-#ifdef PYKING_GC
-/* getcwd and environ are POSIX's, not ISO C's. */
+/* getcwd, chdir and environ are POSIX's, not ISO C's, so a strict
+   -std=c89 hides them unless this is defined first. */
+#ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#include <direct.h>
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+/* A String this file makes: from the collector on c23-gc, malloc'd and
+   never freed on plain C, as the C backend's own Strings are. */
+#ifdef PYKING_GC
+#include <gc.h>
+#define SYS_ALLOC GC_MALLOC_ATOMIC
+#else
+#define SYS_ALLOC malloc
+#endif
 
 void sys_host_exit(int code);
+const char *sys_os(void);
+const char *sys_current_dir(void);
+const char *sys_host_set_current_dir(const char *path);
 
 void sys_host_exit(int code)
 {
@@ -32,11 +55,92 @@ void sys_host_exit(int code)
     exit(code);
 }
 
-#ifdef PYKING_GC
-#include <string.h>
-#include <unistd.h>
-#include <gc.h>
+/* The system is known when the program is compiled, which for C is
+   where it runs. */
+const char *sys_os(void)
+{
+#if defined(_WIN32)
+    return "windows";
+#elif defined(__APPLE__)
+    return "macos";
+#elif defined(__linux__)
+    return "linux";
+#elif defined(__FreeBSD__)
+    return "freebsd";
+#else
+    return "unknown";
+#endif
+}
 
+#ifdef _WIN32
+/* Windows names files in UTF-16, and Pyking's Strings are UTF-8: each
+   crossing is converted, so a name outside ASCII survives. */
+static wchar_t *sys_wide(const char *text)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, text, -1, NULL, 0);
+    wchar_t *out = (wchar_t *)SYS_ALLOC(sizeof(wchar_t) * (size_t)(n > 0 ? n : 1));
+    if (n <= 0 || MultiByteToWideChar(CP_UTF8, 0, text, -1, out, n) <= 0) {
+        out[0] = 0;
+    }
+    return out;
+}
+
+static const char *sys_narrow(const wchar_t *text)
+{
+    int n = WideCharToMultiByte(CP_UTF8, 0, text, -1, NULL, 0, NULL, NULL);
+    char *out = (char *)SYS_ALLOC((size_t)(n > 0 ? n : 1));
+    if (n <= 0 || WideCharToMultiByte(CP_UTF8, 0, text, -1, out, n, NULL, NULL) <= 0) {
+        out[0] = '\0';
+    }
+    return out;
+}
+
+const char *sys_current_dir(void)
+{
+    wchar_t *here = _wgetcwd(NULL, 0);
+    const char *out;
+    if (here == NULL) {
+        return "";
+    }
+    out = sys_narrow(here);
+    free(here);
+    return out;
+}
+
+const char *sys_host_set_current_dir(const char *path)
+{
+    if (_wchdir(sys_wide(path)) != 0) {
+        return strerror(errno);
+    }
+    return "";
+}
+#else
+/* getcwd into a buffer that grows until the path fits. */
+const char *sys_current_dir(void)
+{
+    size_t size = 256;
+    for (;;) {
+        char *buffer = (char *)SYS_ALLOC(size);
+        if (getcwd(buffer, size) != NULL) {
+            return buffer;
+        }
+        if (errno != ERANGE) {
+            return "";
+        }
+        size *= 2;
+    }
+}
+
+const char *sys_host_set_current_dir(const char *path)
+{
+    if (chdir(path) != 0) {
+        return strerror(errno);
+    }
+    return "";
+}
+#endif
+
+#ifdef PYKING_GC
 #ifndef PYK_TYPE_PYK_L_LS_
 #define PYK_TYPE_PYK_L_LS_
 typedef struct pyk_l_Ls_ {

@@ -6715,8 +6715,11 @@ it is an ordinary call, and release mode leaves it alone.
 `eprintsl` and `debug` to standard error. Everything else a program
 reads or writes goes through the standard library: `io` reads standard
 input and writes without a newline, `sys`
-gives the program's arguments and environment and ends it with an exit
-code, and `fs` reads and writes files.
+gives the program's arguments, its environment, the system it runs on
+and the directory it works in, and ends it with an exit code, and `fs`
+reads and writes files -- whole, or a line at a time -- lists, makes,
+copies, moves and removes files and directories, and takes paths apart
+with its submodule `fs.path`.
 
 ```stdin
 3
@@ -6731,7 +6734,9 @@ b = int(io.read_line())
 io.write_line("sum: " + string(a + b))
 ```
 
-Each library's functions are listed on its page under Libraries.
+Each library's functions are listed on its page under Libraries, and
+the page "Working with files", under Documentation, shows `sys` and
+`fs` at work a task at a time.
 
 ## Warnings
 
@@ -7970,6 +7975,8 @@ operators).
 | `(y := 3)`, the walrus | `:=` is a statement, never an expression |
 | `class A:` with fields assigned in `__init__` | `class A(x: Int):`, under `use objects` |
 | `copy.copy(x)`, `copy.deepcopy(x)` | `copy(x)`, `deepcopy(x)`: builtins, no import |
+| `open(p).read()`, `with open(p) as f: for line in f:` | `fs.read_text(p)`; `fs.for_lines(p, f)`, `fs.fold_lines(p, init, f)`, or `fs.with_reader(p, f, default)`, which closes the file when `f` returns |
+| `os.path.join(a, b)`, `os.listdir(p)`, `os.getcwd()` | `fs.path.join(a, b)`; `fs.list_dir(p)`, sorted; `sys.current_dir()` |
 
 **New in Pyking:** `use`, `var`, `datatype`, `struct`, `mutable struct`,
 `$name` interpolation without braces, `printsl`/`eprint`/`eprintsl`,
@@ -7977,7 +7984,7 @@ operators).
 annotations that are checked, and pointers (`&`, `*`).
 
 **Not in Pyking:** `try`/`except`/`raise` (use `Result` and `panic`),
-`with`, decorators (`@` is not a character Pyking reads), `*args` and
+`with` (files are closed by `fs.with_reader` and `fs.with_writer`), decorators (`@` is not a character Pyking reads), `*args` and
 `**kwargs`, `yield`, `async`, `global`/`nonlocal`, `assert`, `del`,
 format specifications (`{x:.2f}`), dict and set literals (`{` is not read; use `map(...)`), the
 `in` and `is` operators, `//` (Int `/` already truncates), and

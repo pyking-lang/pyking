@@ -152,6 +152,12 @@ export class Activities {
               cell.ui.output.before(box);
               cell.expected = box;
             }
+            // A `norun` block is shown as a cell that cannot run: what it
+            // prints stands in it all the same.
+            const shown = example.cell === null && example.part !== undefined
+              ? this.root.querySelector(`.pkn-norun[data-part="${example.part}"] [data-r="output"]`)
+              : null;
+            if (shown && block === test.output) shown.before(box);
           } else {
             element?.remove();
           }

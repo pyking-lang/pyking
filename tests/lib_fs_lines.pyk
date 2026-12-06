@@ -1,0 +1,57 @@
+# fs: reading and writing a piece at a time -- folding over lines,
+# readers and writers that are closed when the function handed them
+# returns, and what using one after that does.
+
+import fs
+import text
+
+fs.write_text("data.txt", "alpha\r\nbeta\n\ngamma")
+print(fs.fold_lines("data.txt", 0, lam (n, line). n + len(line)))
+print(fs.fold_lines_result("data.txt", [], lam (seen, line). seen + [line]))
+print(fs.fold_lines("nothing", 7, lam (n, line). n + 1), fs.fold_lines_result("nothing", 7, lam (n, line). n + 1))
+print(fs.count_lines("data.txt"), fs.count_lines_result("data.txt"), fs.count_lines("nothing", -1))
+print(fs.for_lines("data.txt", lam line. if text.starts_with(line, "b") then print("found", line) else ()))
+print(fs.for_lines_result("nothing", lam line. print(line)), fs.fold_lines_result(".", 0, lam (n, line). n + 1))
+
+# A file of many lines, read in constant stack.
+def write_many(w: fs.Writer, i: Int, last: Int) -> Bool:
+    if i > last:
+        true
+    else if not fs.write_line(w, string(i)):
+        false
+    else:
+        write_many(w, i + 1, last)
+
+print(fs.with_writer("many.txt", lam w. write_many(w, 1, 50000), false))
+print(fs.count_lines("many.txt"), fs.fold_lines("many.txt", 0, lam (sum, line). sum + int(line, 0)))
+
+# A reader.
+def first_with(r: fs.Reader, part: String) -> Option(String):
+    match fs.read_line_option(r):
+        case None: None
+        case Some(line): if text.contains(line, part) then Some(line) else first_with(r, part)
+
+print(fs.with_reader("data.txt", lam r. first_with(r, "mm"), None))
+print(fs.with_reader("data.txt", lam r. first_with(r, "zz"), Some("default")))
+print(fs.with_reader("nothing", lam r. first_with(r, "a"), Some("default")), fs.with_reader_result("nothing", lam r. fs.read_line(r)))
+print(fs.with_reader_result(".", lam r. fs.read_line(r)))
+print(fs.with_reader("data.txt", lam r. [fs.read_line_result(r), fs.read_line_result(r), fs.read_line_result(r), fs.read_line_result(r), fs.read_line_result(r)], []))
+print(fs.with_reader("data.txt", lam r. (fs.is_eof(r), fs.read_chars(r, 3), fs.read_line(r), fs.read_rest(r), fs.is_eof(r), fs.read_line(r, "(end)"), fs.read_chars(r, 2)), (false, "", "", "", false, "", "")))
+
+fs.write_text("chars.txt", "héllo wörld 👑!")
+print(fs.with_reader("chars.txt", lam r. (fs.read_chars(r, 2), fs.read_chars(r, 4), fs.read_chars_result(r, 0), fs.read_chars(r, 7) == "wörld 👑", fs.read_chars(r, 9)), ("", "", Ok(""), false, "")))
+print(fs.with_reader("chars.txt", lam r. fs.read_rest_result(r), Ok("")))
+
+# A reader used after with_reader has closed it.
+kept = fs.with_reader("data.txt", lam r. r, fs.Reader(0, ""))
+print(kept.name, fs.read_line_result(kept), fs.read_line(kept, "(closed)"), fs.is_eof(kept), fs.read_rest_result(kept))
+
+# Writers.
+print(fs.with_writer_result("out.txt", lam w. [fs.write(w, "a"), fs.write_line(w, "b"), fs.flush(w), fs.write_result(w, "c") == Ok(())]))
+print(fs.read_text("out.txt") == "ab\nc", fs.with_writer_result("no_dir/out.txt", lam w. fs.write(w, "x")))
+print(fs.with_appender("out.txt", lam w. fs.write_line(w, "") and fs.write_line(w, "d"), false), fs.read_lines("out.txt"))
+print(fs.with_appender_result("new.txt", lam w. fs.write_line_result(w, "made")), fs.read_text("new.txt") == "made\n")
+print(fs.with_writer("out.txt", lam w. fs.write(w, "replaced"), false), fs.read_text("out.txt"))
+writer = fs.with_writer("out.txt", lam w. w, fs.Writer(0, ""))
+print(fs.write_result(writer, "late"), fs.write(writer, "late"), fs.flush_result(writer), fs.read_text("out.txt") == "")
+

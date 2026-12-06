@@ -107,8 +107,9 @@ LANGUAGE_PAGES = [
 ]
 # The sidebar order of the Language reference and of the Grammar, among
 # the Documentation pages of sitesrc/: the language comes first, the
-# reference opening the section (vs-other-languages.md is 2), then the
-# tools (4 to 11) and tinyweb (12).
+# reference opening the section (vs-other-languages.md is 2, files.md 3
+# after the Grammar by its label), then the tools (4 to 11) and tinyweb
+# (12).
 REFERENCE_ORDER, GRAMMAR_ORDER = 1, 3
 
 

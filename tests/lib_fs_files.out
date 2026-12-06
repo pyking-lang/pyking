@@ -1,0 +1,30 @@
+true true
+["milk", "", "eggs"] Ok(["milk", "", "eggs"])
+true ["a", "b\rc", "", "d"]
+true [] 0
+[] ["(none)"] Error(NotFound("nothing.txt"))
+true Ok(()) true
+Error(NotFound("no_dir/log.txt"))
+Ok(()) Error(AlreadyExists("lock")) false
+mine
+true Håll 👑 10
+true false false
+true false false true
+true false false
+true false false 10 true false
+false true 0
+None Error(NotFound("nothing"))
+11 0 -1 0
+true 0 -1
+true Error(AlreadyExists("link.txt"))
+true true true
+list.txt Error(Other("list.txt", "not a symbolic link")) Error(NotFound("nothing")) ?
+true true
+true true false None
+true Error(PermissionDenied("lock")) mine
+true
+Ok(()) true back
+Error(NotFound("nothing"))
+true true
+true  ?
+Error(NotFound("nothing")) true

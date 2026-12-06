@@ -34,10 +34,14 @@ OCaml implementation to the interpreter (`tinyweb_external_plugin.ml`).
 `fs`, `io`, `math`, `sys`, `text` and `time` have both halves -- what the
 host provides, and what is written in Pyking against it -- and a
 program importing one says `import sys` and reaches everything under
-that one name. `fs`'s Pyking half is its `FsError` and the two forms of
-each function (see "Failure, where the language has none" below); the
-host only reads, writes, and says what went wrong. See
-[modules.md](modules.md), "A module in two halves".
+that one name. `fs`'s Pyking half is its `FsError`, the two forms of
+each function (see "Failure, where the language has none" below), every
+check that makes the targets fail alike, sorting, walking and copying
+trees, `glob`, and the whole submodule `fs.path`, which never touches
+the disk; the host reads, writes, lists one entry at a time, keeps a
+table of open files by number, and says what went wrong. `fs` imports
+`list`, `text` and `sys`. See [modules.md](modules.md), "A module in two
+halves".
 
 ## What goes in which half
 
@@ -775,11 +779,11 @@ cannot provide").
 | | python | node | web | iweb | c89/99/23 (plain C) | c23-gc | java8/17/21 | ocaml | interpret |
 |---|---|---|---|---|---|---|---|---|---|
 | `array` | yes | yes | yes | yes | yes, but not `to_list`, which answers a list | yes | yes | yes | yes |
-| `fs` | yes | yes | not supported: each fails with `Unsupported` | not supported: each fails with `Unsupported` | yes | yes | yes | yes | yes |
+| `fs` | yes | yes | `fs.path` only; every other function fails with `Unsupported` | `fs.path` only; every other function fails with `Unsupported` | yes, but not the functions that answer a list, or `walk`, `glob`, `copy_dir_all`, `remove_dir_all` and `move`, which are built on one | yes | yes | yes | yes |
 | `io` | yes | yes | output only | output only | yes | yes | yes | yes | yes |
 | `math` | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `random` | yes | yes | yes | yes | yes, but `choice` and `shuffle` take a list | yes | yes | yes | yes |
-| `sys` | yes | yes | `exit` only | `exit` only | `exit` only | yes | yes | yes | yes |
+| `sys` | yes | yes | `exit` and `os` (`"browser"`) only | `exit` and `os` (`"browser"`) only | `exit`, `os`, `current_dir` and `set_current_dir` | yes | yes | yes | yes |
 | `text` | yes | yes | yes | yes | yes, but not `split`, `words`, `join` or `lines` | yes | yes | yes | yes |
 | `time` | yes | yes | yes | yes | yes | yes | yes | yes | yes |
 | `tinyweb` | yes | yes | yes | yes | yes | yes | yes | yes | yes |
@@ -868,7 +872,7 @@ to two files and the generated half calls into the other:
 ```toml
 [[cases]]
 file = "lib_fs_roundtrip.pyk"
-libs = ["option", "result", "fs"]
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
 ```
 
@@ -878,8 +882,11 @@ harness's "listed but does not exist" check would otherwise complain.
 The libraries come first in the order the linking targets are given
 their files, since a library never imports a module from `tests/`.
 `libs` lists what the program reaches *through* a library too: `fs`
-answers Results, and `result` uses Options, so a case using `fs` lists
-all three. A program that writes `?` or `??` lists both `option` and
+answers Results, `result` uses Options, `fs` imports `list`, `text`
+and `sys`, and `list` reaches `prelude`, so a case using `fs` lists all
+seven, each after what it uses. `sys` answers a Result
+(`set_current_dir_result`), so a case using it lists `option` and
+`result` before it. A program that writes `?` or `??` lists both `option` and
 `result`, since the parser cannot yet tell which of the two each takes
 apart and brings in both (PYKING.md, "The `?` and `??` operators").
 `pyk compile` finds all of this itself; only the harness is told.

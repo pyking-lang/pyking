@@ -1,0 +1,64 @@
+# fs: directories -- listing, walking, matching, making, removing,
+# renaming, moving and copying -- and temporary files. A listing is
+# sorted, so every target prints it alike.
+
+import fs
+import text
+
+print(fs.create_dir_result("top"), fs.create_dir_result("top"), fs.create_dir("top"))
+print(fs.create_dir_result("no/such/parent"), fs.create_dir_all_result("a/b/c"), fs.create_dir_all("a/b"))
+print(fs.write_text("file", ""), fs.create_dir_all_result("file"), fs.create_dir_all_result("file/below"))
+
+for name in ["b.txt", "a.txt", "C.txt", "_x", "inner/deep.md", "inner/z.txt", "inner/more/far.txt"]:
+    fs.create_dir_all(fs.path.parent(fs.path.join("top", name)) ?? "")
+    fs.write_text(fs.path.join("top", name), name)
+
+print(fs.list_dir("top"))
+print(fs.list_paths("top"))
+print(fs.list_dir_result("nothing"), fs.list_dir_result("file"), fs.list_dir("nothing", ["(none)"]))
+print(fs.list_dir("a"), fs.list_paths_result("a/b/c"))
+print(fs.walk("top"))
+print(fs.walk_result("nothing"), fs.walk("a"))
+
+# glob, over walk.
+print(fs.glob("top/*.txt"))
+print(fs.glob("top/**/*.txt"))
+print(fs.glob("top/inner/*"), fs.glob("top/?.txt"), fs.glob("top/[ab].txt"), fs.glob("top/[!ab].txt"))
+print(fs.glob("top/**"), fs.glob("top/none*"), fs.glob("top/a.txt"), fs.glob("top/none.txt"))
+print(fs.glob("*.none"), fs.glob("fil?"), fs.glob("top/[a-b]*"))
+
+# Removing.
+print(fs.remove_file_result("nothing"), fs.remove_file_result("top/inner"), fs.remove_file("top/_x"), fs.remove_file("top/_x"))
+print(fs.remove_dir_result("top/inner"), fs.remove_dir_result("top/a.txt"), fs.remove_dir_result("nothing"))
+print(fs.remove_dir("a/b/c"), fs.list_dir("a/b"))
+print(fs.remove_result("a/b"), fs.remove_result("file"), fs.remove("a"), fs.remove("a"))
+print(fs.remove_dir_all_result("nothing"), fs.remove_dir_all_result("top/a.txt"))
+
+# Renaming and moving.
+print(fs.rename("top/a.txt", "top/renamed.txt"), fs.read_text("top/renamed.txt"), fs.is_file("top/a.txt"))
+print(fs.rename_result("nothing", "x"), fs.write_text("top/other.txt", "other"))
+print(fs.rename("top/other.txt", "top/renamed.txt"), fs.read_text("top/renamed.txt"))
+print(fs.move("top/renamed.txt", "moved.txt"), fs.read_text("moved.txt"), fs.move_result("nothing", "x"))
+print(fs.move("top/inner/more", "more"), fs.list_dir("more"), fs.is_dir("top/inner/more"))
+
+# Copying.
+print(fs.copy_file("moved.txt", "copy.txt"), fs.read_text("copy.txt"), fs.copy_file_result("nothing", "x"))
+print(fs.copy_file_result("top", "x"), fs.copy_file_result("moved.txt", "no_dir/x"))
+print(fs.write_text("copy.txt", "longer than before"), fs.copy_file("moved.txt", "copy.txt"), fs.read_text("copy.txt"))
+def in_backup(p: String) -> String:
+    fs.path.join("backup", fs.path.relative_to(p, "top") ?? "")
+
+print(fs.copy_dir_all("top", "backup"), fs.walk("backup") == [in_backup(p) for p in fs.walk("top")])
+print(fs.read_text("backup/inner/deep.md"), fs.copy_dir_all_result("nothing", "x"), fs.copy_dir_all_result("moved.txt", "x"))
+
+print(fs.remove_dir_all("backup"), fs.remove_dir_all_result("top"), fs.is_dir("top"), fs.is_dir("backup"))
+
+# Temporary files and directories.
+dir = fs.make_temp_dir("pyk-test-")
+file = fs.make_temp_file("pyk-test-")
+print(fs.is_dir(dir), fs.is_file(file), fs.size(file), dir != file)
+print(fs.path.parent(dir) == fs.path.parent(file), fs.is_dir(fs.temp_dir()))
+print(text.starts_with(fs.path.file_name(dir) ?? "", "pyk-test-"), text.starts_with(fs.path.file_name(file) ?? "", "pyk-test-"))
+again = fs.make_temp_dir("pyk-test-")
+print(again != dir, fs.remove_dir(again))
+print(fs.remove_dir_all(dir), fs.remove_file(file), fs.is_dir(dir), fs.is_file(file))

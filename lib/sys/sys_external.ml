@@ -45,3 +45,34 @@ let prog_path () =
    which says it never returns -- a statement after a call to it would
    be a warning. sys.pyk's `exit` is what a program calls. *)
 let host_exit (code : int) : unit = Stdlib.exit code
+
+(* OCaml's `Sys.os_type` tells Unix from Windows and no more, so on Unix
+   the kernel's name is asked of `uname -s`, once. *)
+let system =
+  lazy
+    (match Stdlib.Sys.os_type with
+     | "Win32" | "Cygwin" -> "windows"
+     | _ -> (
+         match Unix.open_process_args_in "uname" [| "uname"; "-s" |] with
+         | exception _ -> "unknown"
+         | channel -> (
+             let name = try Stdlib.String.trim (Stdlib.input_line channel) with End_of_file -> "" in
+             ignore (Unix.close_process_in channel);
+             match Stdlib.String.lowercase_ascii name with
+             | "linux" -> "linux"
+             | "darwin" -> "macos"
+             | "freebsd" -> "freebsd"
+             | _ -> "unknown")))
+
+let os () = Stdlib.Lazy.force system
+let current_dir () = Stdlib.Sys.getcwd ()
+
+(* "" where it changed, and the system's words for why not where it did
+   not. Sys_error's message is "path: words", so the words are its end. *)
+let host_set_current_dir path =
+  match Stdlib.Sys.chdir path with
+  | () -> ""
+  | exception Sys_error message -> (
+      match Stdlib.String.rindex_opt message ':' with
+      | Some at -> Stdlib.String.trim (Stdlib.String.sub message (at + 1) (Stdlib.String.length message - at - 1))
+      | None -> message)

@@ -1,6 +1,80 @@
 # Fixed-width integers, bytes, and the standard library they open up
 
-This is a proposal. It changes no code. It covers:
+## Status: what is built and what is left
+
+*As of 2026-12-03. Work items W1–W50 are listed in "Order of
+implementation" below.*
+
+**Built: phase 1, W1–W6** (CHANGELOG, Unreleased):
+
+- **W1, the easy and safe convention**, written down in
+  `docs/libraries.md`: a function that can fail answers a default,
+  which its last parameter `default` can change; its twins `_option`
+  and `_result` answer an Option and a Result. Actions answer a `Bool`.
+- **W2, conversions with a default**: `int(s, d)`, `float(s, d)`,
+  `bool(s, d)`, `char(x, d)`, lowered by `lower_try.ml` so no backend
+  implements them.
+- **W3, safe parsing**: the builtins `int_option`, `float_option`,
+  `bool_option`, `char_option`, and `text.find_option`. `text.parse_int`
+  and `text.try_parse_*` were dropped.
+- **W4, `sys.exit` answers any type**, as `panic` does.
+- **W5, `?` and `??`** on every target, lowered to `match` by
+  `src/lower_try.ml`, refused at the top level and in lambdas,
+  comprehensions, `while` conditions, guards and defaults, with error
+  messages that suggest the fix.
+- **W6, `fs` made defined**: `fs.FsError`, `fs.message`,
+  `read_text_result`, `write_text_result`; `read_text` answers a
+  default and `write_text` a `Bool`; strict UTF-8 on every target.
+- On the way: a branch of a value-form `if` or `match` may end in
+  `return`; the safe twins were renamed from a `try_` prefix to the
+  `_option` and `_result` suffixes; the language reference gained a
+  page on error handling; and several backend bugs were fixed (OCaml
+  `return` in value-form branches, Java Float and Int comparison by
+  reference, and others listed in the CHANGELOG).
+
+**Built: phase 1b, files, W16a–W16e** (CHANGELOG, Unreleased):
+
+- **W16a, `fs.path`** in pure Pyking, and **`sys.os()`**.
+- **W16b, `fs` for text files and directories**: every function of
+  3.3 but the binary ones, each with its `_result` twin, on every
+  target, the C host on POSIX; `sys.current_dir`, `set_current_dir`
+  and `set_current_dir_result`.
+- **W16c, a line at a time**: `fold_lines`, `for_lines`,
+  `count_lines`, `Reader`, `Writer`, `with_reader`, `with_writer`,
+  `with_appender`, and the error `Closed`.
+- **W16d, `fs.glob`**.
+- **W16e, Windows in the C host**: written (UTF-16 paths, the Win32
+  calls of 3.6), but **not yet compiled or run on Windows**, since no
+  Windows toolchain was at hand; `read_link` answers `Other` there.
+- Where the build departs from Part 3, Part 3 now says what was built
+  (3.10).
+
+**Left: W7–W15, W16f, W17–W50**, none of them started:
+
+- **Phase 2, integers and bytes (W7–W13, W16f), next**: type aliases (W7),
+  the six integer types and `Byte` (W8, the largest item), `ints`
+  (W9), the `Bytes` type (W10) and right after it binary files in `fs`
+  (W16f), the `bytes` module (W11), `io` with bytes (W12), and the
+  `\u{...}` escape (W13).
+- **Phase 3, text and the system (W14–W19)**: UTF-8 and UTF-16, the
+  new `text` functions, `sys` complete, running programs, and fast
+  String walking.
+- **Phase 4, data formats (W20–W27)**: `Set`, `json`, `regex`, `csv`,
+  `url`, `hash`, typed JSON, `toml`.
+- **Phase 5, libraries for programs and teaching (W28–W36)**: `test`
+  and `assert`, `args`, `time`, `queue` and `heap`, `stats`,
+  `terminal`, `log`, `random` generators and `bigint`.
+- **Phase 6, designs of their own (W39–W50)**: each needs its own
+  design document first.
+
+Questions 4 and 5 under "Questions still open" are about choices phase
+1 has already built (easy actions answer `Bool`; the builtins take a
+default); they remain open only in case those choices are reversed.
+
+---
+
+This began as a proposal; phase 1 has since been built (see the status
+above). It covers:
 
 - fixed-width integer types: `Int8`, `Int16`, `Int32`, `UInt8`,
   `UInt16`, `UInt32`, and `Byte` as another name for `UInt8`, and
@@ -8,7 +82,8 @@ This is a proposal. It changes no code. It covers:
 - bytes: lists of them, `[Byte]`, and a packed type of their own,
   `Bytes`, with conversions between the two;
 - converting text to and from UTF-8 and UTF-16;
-- a complete `fs` module;
+- a complete `fs` module for files and directories, with reading a
+  piece at a time, compared with seven other languages;
 - a complete `sys` module, with running other programs, and how
   programs deal with differences between operating systems;
 - what the `text` module has and what it could gain;
@@ -22,8 +97,8 @@ This is a proposal. It changes no code. It covers:
 
 Each part gives the alternatives, their pros and cons, and a
 recommendation. The recommendations are collected in "The
-recommendations in one table" just below, and the order of the work in
-the last part. The decisions already taken, and the questions still
+recommendations in one table" just below, and the order of the work
+right after it, in "Order of implementation". The decisions already taken, and the questions still
 open, are listed at the end.
 
 Two conventions run through every part: how the libraries offer an
@@ -45,7 +120,7 @@ They come first, because everything after them uses them.
 | Bytes | Both: `[Byte]`, a list that can be matched and is fine for a few bytes, and `Bytes`, a builtin, packed and immutable type for real data. `bytes(xs)` and `list(b)` convert between them. Library functions answer `Bytes` and take either. |
 | UTF-8 and UTF-16 | `text.to_utf8`, `text.from_utf8`, `text.to_utf16`, `text.from_utf16`, plus `_result` twins. These are functions in `text`, not `text::` names. |
 | Easy and safe | Every function that can fail comes twice. The easy one has a plain name and answers a **default value** on failure, which the caller can pass as the last parameter (`fs.read_text(path, default = "")`). The safe twin has the suffix `_option` where it answers an Option and `_result` where it answers a Result (`fs.read_text_result`, `int_option`); a function with no plain form has no suffix. The naming is compared with other languages in 0.2. |
-| `fs` | Names follow Rust's `std::fs`, with Python's where Rust's are awkward. One error type, `fs.FsError`. Actions answer a `Bool` in their easy form. A submodule `fs.path` for joining and splitting paths. |
+| `fs` | One module `fs`, with a submodule `fs.path` of pure functions on String paths. Names follow Rust's `std::fs`, with Python's where Rust's are awkward. One error type, `fs.FsError`. Whole files, directories, and folds and readers and writers handed to a function that closes them; no free handles until the language has resources. Listings are sorted. Compared with Rust, C, C++, Java, Scala, Haskell and OCaml in Part 3. |
 | `sys` | Arguments, environment, the operating system and the target, working directory, exit. Running programs: `sys.shell` for a quick shell command, and `sys.run` and `sys.Command` for the safe, portable way with no shell in between. |
 | Operating-system differences | Query them at run time with `sys.os()`. Hide them inside the libraries (paths, running programs). Leave compile-time conditions for later. |
 | `text` | About 35 new functions: `find_option`, `split_once`, `pad_left`, `compare`, Char tests such as `is_digit`, `hex`. |
@@ -54,7 +129,143 @@ They come first, because everything after them uses them.
 | `json` | A datatype `Json` whose cases are named `JNull`, `JBool`, `JInt`, `JFloat`, `JString`, `JList` and `JObject` (the alternatives are compared in 7.2). Objects are a `Map`, which keeps the keys' order. `json.parse` and `json.write`, plus path accessors that answer Option. Decoding into structs comes later. |
 | `?` | A postfix `?` operator, as in Rust, for Option and for Result, inside functions only. **Refused at the top level** of a program. Also `??`, which gives a default value. |
 | Base64 and hex | In a `bytes` module, next to the `Bytes` type they act on: `bytes.to_base64(b)`, `bytes.from_base64(s)`, `bytes.to_hex(b)`. Percent-encoding goes to a later `url` module. The alternatives, and their names in other languages, are in Part 9. |
-| Order | Error conventions and `?` first, then the integer types, `Bytes`, `text`, `fs`, `sys`, `json`, `regex`, then the other libraries and the language gaps, as numbered work items in Part 11. |
+| Order | Error conventions and `?` first (built), then **files** (`fs`, high priority), the integer types, `Bytes`, `text`, `sys`, `json`, `regex`, then the other libraries and the language gaps, as numbered work items in "Order of implementation" just below. |
+
+---
+
+## Order of implementation
+
+Each work item is a complete change in the sense of CLAUDE.md:
+
+- every target, the interpreter, the REPL, the LSP and the debugger;
+- tests on every target, including `fail_*` cases for each error
+  message;
+- PYKING.md, `docs/`, the CHANGELOG, the website and `PYKING-LLM.md`
+  in the same change.
+
+The items are numbered, grouped into phases, and ordered so that each
+uses only what came before it. "Size" is a rough guide: small is a few
+days, medium a week or two, large several weeks.
+
+### Phase 1: the conventions, and `?`
+
+**Done** (CHANGELOG, Unreleased), with three things found on the way:
+an OCaml backend bug (a `return` inside a value-form branch was taken as
+the branch's value), a Java backend bug (Floats bound from `let`
+expressions compared by reference), and a branch of a value-form `if`
+or `match` may now end in `return`, which the lowering of `?` needs.
+The conversions' defaults are lowered by `lower_try.ml` too, so no
+backend implements them. After it, the safe twins were renamed from a
+`try_` prefix to the `_option` and `_result` suffixes (0.2), `text`'s
+`parse_int` and `try_parse_*` were dropped for the builtins `int(s, d)`
+and `int_option(s)`, `float_option`, `bool_option` and `char_option`, and the
+language reference gained a page on error handling.
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W1 | **The easy and safe convention** written down in `docs/libraries.md` (0.1, 0.2): defaults as a last `default` parameter, actions answering `Bool`, `_option` twins answering Option and `_result` twins Result | | Small |
+| W2 | **The builtin conversions take a default**: `int(s, d)`, `float(s, d)`, `bool(s, d)`, `char(x, d)` (0.1) | W1 | Small |
+| W3 | **Safe parsing**: the builtins `int_option`, `float_option`, `bool_option` and `char_option`, and `text.find_option` (Part 5) | W1 | Small |
+| W4 | **`sys.exit` answers any type**, as `panic` does (4.2) | | Small |
+| W5 | **`?` and `??`**: parser, checker (8.4), elaboration into `match` and `return` in evaluation order, refusal at the top level, the debugger's stepping, the grammars, `fail_*` cases | | Medium |
+| W6 | **`fs` made defined**: today's three functions follow W1, with `FsError` and `read_text_result`, before the rest of `fs` (W16a–W16f) | W1 | Small |
+
+### Phase 1b: files, next
+
+File handling has high priority, so `fs` comes right after phase 1 and
+before the integer types. It was W16 in phase 3, after `Bytes`; it is
+split so that text files, directories and paths need nothing that is
+not built already. Only the binary functions need `Bytes`, so they are
+W16f in phase 2, right after W10. The design, and the alternatives to
+this order, are in Part 3 (3.9).
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W16a | **`fs.path`** (3.5), in pure Pyking, and `sys.os()`, which it needs to know Windows | | Small |
+| W16b | **`fs`, text and directories** (3.3, without bytes and `glob`): `read_lines`, `write_lines`, `append_text`, `create_new`, the `is_` functions, `metadata`, `size`, `modified`, every directory function, temporary files, `canonical`, `set_readonly`; `sys.current_dir` and `set_current_dir`; every target, the C host on POSIX | W6, W16a | **Large**, mostly the C host and tests |
+| W16c | **Reading and writing a piece at a time** (3.4): `fold_lines`, `for_lines`, `count_lines`, `Reader`, `Writer`, `with_reader`, `with_writer`, `with_appender`, and the error `Closed` | W16b | Medium |
+| W16d | **`fs.glob`** (3.3) | W16b | Small |
+| W16e | **Windows in the C host** (3.6) | W16b, W16c | Medium, whenever a Windows machine is at hand |
+
+### Phase 2: integers and bytes
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W7 | **Type aliases**, `type Name = T` (10.2), so that `Byte` can be declared rather than built in | | Small |
+| W8 | **The six integer types and `Byte`**: literal typing and range errors (1.3), operators with wrapping and Go's shift rule (1.4), conversions and the Char rules (1.5), division by zero (1.9), printing, patterns, the boundary, every backend (1.7), the interpreter in both builds, REPL, LSP, DAP, grammars | W7 (or `Byte` built in) | **Large**, the biggest item |
+| W9 | **`ints`**, generated (1.8) | W8 | Medium |
+| W10 | **The `Bytes` type** (0.3): `bytes(...)`, `list(b)`, indexing, slices, `+`, `==`, `for`, the prelude's sets, printing, Map keys, the boundary, every backend | W8 | Medium |
+| W16f | **Binary files in `fs`**: `read_bytes`, `write_bytes`, `append_bytes`, binary readers and writers with `seek` and `position` (3.3, 3.4). The one part of `fs` that needs `Bytes`, so it is here rather than in phase 1b. | W10, W16c | Medium |
+| W11 | **The `bytes` module**: searching, splitting, `concat`, reading numbers at a position, hex and Base64 (0.3, Part 9) | W10 | Medium |
+| W12 | **`io` with bytes**: `io.read_bytes() -> Bytes`, `io.write_bytes(b)`, for filters such as a `base64` command (10.2) | W10 | Small |
+| W13 | **A `\u{...}` escape** in String and Char literals (2.2) | | Small |
+
+### Phase 3: text and the system
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W14 | **`text`, UTF-8 and UTF-16** (Part 2) | W8, W10 | Medium |
+| W15 | **`text`, first round of new functions**: Char tests, `compare` and `less`, splitting, trimming, padding, numbers to text, `quote` (5.2) | W3 | Medium |
+| W16 | *Moved and split: W16a–W16e in phase 1b, W16f in phase 2* | | |
+| W17 | **`sys`, complete** (4.2, 4.3): environment, `family()`, `target()` (`os()` comes with W16a, the working directory with W16b) | W1 | Medium |
+| W18 | **Running programs** (4.4): `shell`, `shell_output`, `run`, `run_result`, `call`, `Command`, `Output` with `Bytes` forms | W17, W10 | **Large**: the C host's processes, on POSIX and Windows |
+| W19 | **Strings walked fast**: `text.to_array(s) -> Array(Char)` on the host, and a check that every library walks Strings once (10.2) | | Small |
+
+### Phase 4: data formats
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W20 | **`Set(T)`** as a builtin collection, with `MutSet` (10.1) | | Medium |
+| W21 | **`json`**: the datatype (7.2), `parse` and `write` (7.3), accessors and paths (7.4 A and B), builders | W5, W15 | Medium |
+| W22 | **`regex`**: the pattern parser, a Pike VM, the API (Part 6) | W5, W15, W19 | Large, mostly tests |
+| W23 | **`csv`** (10.1) | W15 | Small |
+| W24 | **`url`**: parsing, percent-encoding (`url.encode`, `url.decode`), query strings (9.2, 10.1) | W14 | Small |
+| W25 | **`hash`**: `crc32`, `fnv1a`, `sha1`, `sha256`, `md5` over `Bytes` (10.1) | W9, W10 | Medium |
+| W26 | **Typed JSON**: `json.encode` and `json.decode` as builtins for structs and datatypes (7.4 E) | W21 | Medium |
+| W27 | **`toml`**: a module of its own with its own datatype `Toml`, reading first and writing later, `toml.to_json`, and the accessors `json` has (7.6) | W21; W40 for 64-bit integers, W30 for dates | Medium |
+
+### Phase 5: libraries for programs and teaching
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W28 | **`test`, `assert` and `pyk test`**: an `assert(cond, message)` builtin removed in release mode as `debug` is, `test.equal`, and a command that finds and runs `test_*` functions (10.1, 10.2) | | Medium |
+| W29 | **`args`**: command-line parsing with `--help` (10.1) | W17 | Small |
+| W30 | **`time`, extended**: `time.ticks()` in milliseconds, `time.sleep`, durations, date arithmetic, ISO 8601 (10.1) | | Medium |
+| W31 | **`queue` and `heap`**: a double-ended queue and a priority queue, immutable and mutable (10.1) | | Small |
+| W32 | **`stats`**: mean, median, variance, standard deviation (10.1) | | Small |
+| W33 | **`terminal`**: colours, clearing, cursor, size, reading a key (10.1) | W17 | Medium |
+| W34 | **`log`**: levels and timestamps on standard error (10.1) | W30 | Small |
+| W35 | **`random`, generator values**: seeded generators besides the global one, and `uuid4` (10.1, 10.2) | | Small |
+| W36 | **`bigint`** (and later `decimal`): integers of any size, in pure Pyking (10.1) | | Medium |
+| W37 | *Moved to phase 1b: W16c* | | |
+| W38 | *Moved to phase 1b: W16d* | | |
+
+### Phase 6: designs of their own
+
+These change the language more deeply. Each needs its own design
+document before work starts.
+
+| # | Work item | Why | Size |
+|---|---|---|---|
+| W39 | **Division by zero on `Int`** defined as a runtime error, as for the new types (1.9) | Removes a difference between targets; changes the meaning of already broken programs | Small, once agreed |
+| W40 | **`Int64` and `UInt64`** (1.2) | File sizes, milliseconds, 64-bit hashes; hard on JavaScript and the playground's interpreter | Large |
+| W41 | **Generic numeric code**: type classes or constrained generics, so that `sum`, `max` and `sort` are written once for every number type (1.8, 10.2) | Six new integer types multiply today's hand-written overloads | Large |
+| W42 | **User-defined indexing**, `v["key"]`, for `json`, `Bytes` and library containers (7.4 C, 10.2) | Probably comes with W41 | Medium |
+| W43 | **Resources**: a `with` statement or another way to close files and processes (3.4, 10.2) | Needed for free file handles (3.4 B) and running processes alongside the program | Medium |
+| W44 | **Processes in the background**: `sys.spawn`, `wait`, `kill`, pipes (4.4) | Needs W43, and probably W46 | Medium |
+| W45 | **`http`**: a client, then perhaps a small server (10.1) | Host-specific, and asynchronous in the browser | Large |
+| W46 | **Concurrency**: threads, channels or async (10.1) | The targets differ most here | Large |
+| W47 | **`unicode`**: full case mapping, categories, normalisation (10.1) | Large tables | Medium |
+| W48 | **`compress`**: DEFLATE, gzip, zip (10.1) | A few thousand lines of Pyking | Large |
+| W49 | **A `b"..."` literal for `Bytes`** (0.3) | Only if `bytes([...])` turns out awkward | Small |
+| W50 | **A filesystem in the browser** for `fs` (3.6, 3.8): the playground's files, or the Origin Private File System | So that `fs` works in the playground, the notebook and web pages | Medium |
+
+**What can run in parallel.** Phase 1b is built, apart from testing
+W16e on Windows. W7–W8 come next.
+After W8 and W10, items W11–W15 are independent of each other, as are
+W20 and W23–W25 later. Phase 5 items depend on little and can be
+picked up whenever someone has time. Phase 6 waits for its design
+documents.
 
 ---
 
@@ -696,7 +907,7 @@ change; the functions above stay the same.
 **And `Int`?** Its division by zero is undefined today. Making it B as
 well, everywhere, would cost the same comparison, and it would remove
 one of the few places where Pyking programs differ between targets.
-This is recommended as a separate, later change (Part 11), since it
+This is recommended as a separate, later change (W39 in "Order of implementation"), since it
 changes the meaning of existing programs, if only ones that were
 already broken.
 
@@ -762,7 +973,7 @@ UTF-16 units are a `[UInt16]` list, not a packed type. A packed
 `UInt16` sequence is rarely needed; `Array(UInt16)` serves where it
 is. (The escape `'\u{FFFD}'` above is proposed syntax: Pyking has no
 `\u` escape yet, and `text.from_code(0xFFFD)` is the way to write it
-today. A `\u{...}` escape is listed in Part 11.)
+today. A `\u{...}` escape is listed in "Order of implementation" (W13).)
 
 **Why the easy decode replaces rather than giving a default String.**
 Under the rule in 0.1, the easy form could answer a whole default
@@ -791,65 +1002,141 @@ because the rules live in one place.
 
 ---
 
-## Part 3: The `fs` module
+## Part 3: The `fs` module: files and directories
+
+File handling has **high priority**: it is the next work after phase 1
+(see "Order of implementation", phase 1b, and 3.9). This part proposes
+the whole library: every function, where its code lives, the design
+questions with their alternatives, and how Rust, C, C++, Scala, Java,
+Haskell and OCaml answer the same questions. Python is in the tables
+too, since it is what most Pyking programmers know.
 
 ### 3.1 Today
 
-`read_text`, `write_text`, `exists`. Errors are undefined. There is no
-directory listing, no deleting, no binary data. The browser has no
-filesystem: `fs_external_browser.js` refuses every call.
+After phase 1 (W6), `fs` has `read_text`, `write_text`, `exists`,
+`read_text_result`, `write_text_result`, the datatype `FsError` and
+`message`. Text is read and written as UTF-8, strictly, on every
+target, and line endings are kept. There is no directory listing, no
+deleting, no appending, no reading a piece at a time and no binary
+data. The browser has no filesystem: `fs_external_browser.js` fails
+every call with `Unsupported`.
 
-### 3.2 How other languages name things
+### 3.2 What other languages do, and the design questions
 
-| Operation | Rust `std::fs` | Python | Haskell (`directory`, `System.IO`) | Scala (`os-lib`) | Go `os` | Node `fs` |
-|---|---|---|---|---|---|---|
-| Read the whole file as text | `read_to_string` | `Path.read_text` | `readFile` | `os.read` | `ReadFile` | `readFileSync(p, 'utf8')` |
-| Read bytes | `read` | `Path.read_bytes` | `ByteString.readFile` | `os.read.bytes` | `ReadFile` | `readFileSync` |
-| Write | `write` | `write_text`, `write_bytes` | `writeFile` | `os.write`, `os.write.over` | `WriteFile` | `writeFileSync` |
-| Append | `OpenOptions().append` | `open(p, 'a')` | `appendFile` | `os.write.append` | `OpenFile` with a flag | `appendFileSync` |
-| Exists | `Path::exists`, `try_exists` | `Path.exists` | `doesPathExist` | `os.exists` | `Stat` and `IsNotExist` | `existsSync` |
-| Is a file, is a directory | `is_file`, `is_dir` | `is_file`, `is_dir` | `doesFileExist`, `doesDirectoryExist` | `os.isFile`, `os.isDir` | `Stat().IsDir()` | `statSync().isFile()` |
-| List a directory | `read_dir` | `Path.iterdir`, `os.listdir` | `listDirectory` | `os.list` | `ReadDir` | `readdirSync` |
-| List recursively | (the `walkdir` crate) | `os.walk`, `Path.rglob` | (none) | `os.walk` | `filepath.WalkDir` | `readdirSync` with `recursive` |
-| Make a directory | `create_dir`, `create_dir_all` | `mkdir`, `makedirs` / `mkdir(parents=True)` | `createDirectory`, `createDirectoryIfMissing` | `os.makeDir`, `os.makeDir.all` | `Mkdir`, `MkdirAll` | `mkdirSync` with `recursive` |
-| Remove a file | `remove_file` | `Path.unlink`, `os.remove` | `removeFile` | `os.remove` | `Remove` | `unlinkSync` |
-| Remove an empty directory | `remove_dir` | `rmdir` | `removeDirectory` | `os.remove` | `Remove` | `rmdirSync` |
-| Remove a tree | `remove_dir_all` | `shutil.rmtree` | `removeDirectoryRecursive` | `os.remove.all` | `RemoveAll` | `rmSync` with `recursive` |
-| Rename or move | `rename` | `Path.rename`, `shutil.move` | `renamePath` | `os.move` | `Rename` | `renameSync` |
-| Copy | `copy` | `shutil.copy`, `copytree` | `copyFile` | `os.copy` | (by hand) | `copyFileSync`, `cpSync` |
-| Information | `metadata` | `Path.stat` | `getFileSize`, `getModificationTime` | `os.stat` | `Stat` | `statSync` |
-| Temporary | (the `tempfile` crate) | `tempfile` | `getTemporaryDirectory` | `os.temp`, `os.temp.dir` | `CreateTemp`, `MkdirTemp` | `mkdtempSync` |
+#### The overall shape
 
-**The naming choice:**
+| Language | Whole-file calls | Reading a piece at a time, and closing | Errors | What a path is | Order of a directory listing |
+|---|---|---|---|---|---|
+| Rust | `fs::read_to_string`, `fs::read`, `fs::write` | `File`, `BufReader::lines`; closed when it goes out of scope (`Drop`) | `Result<T, io::Error>`, with `kind()` to match on | `Path` / `PathBuf` | unspecified |
+| C | none: `fopen`, `fread`, `fclose` by hand | `FILE *`, `fgets`, POSIX `getline`; closed by hand with `fclose` | a return code and `errno` | `char *` | unspecified; ISO C has no directories at all, POSIX has `opendir` |
+| C++ | none in the standard; `ifstream` and `rdbuf` | `ifstream`, `getline`; closed by its destructor (RAII) | `std::filesystem` throws `filesystem_error`, or fills an `error_code&` in its other overload | `std::filesystem::path` | unspecified |
+| Java | `Files.readString`, `readAllLines`, `readAllBytes`, `writeString` | `Files.newBufferedReader`, `Files.lines`; closed by try-with-resources | checked exceptions: `NoSuchFileException`, `AccessDeniedException`, ... | `Path` | unspecified |
+| Scala | os-lib (in the Scala Toolkit): `os.read`, `os.write`; the standard library has `scala.io.Source` and Java's `Files` | `os.read.lines.stream`; `scala.util.Using` closes | Java's exceptions, or `Try` | `os.Path`, always absolute, and `os.RelPath` | os-lib sorts by default |
+| Haskell | `readFile`, `writeFile`, `appendFile` (lazy `String`; `Data.Text.IO` and `Data.ByteString` are strict) | `withFile` and `hGetLine`; `withFile` closes when its function returns | `IOException`, tested with `isDoesNotExistError` and others | `FilePath`, which is `String` | unspecified |
+| OCaml | `In_channel.input_all` with `In_channel.with_open_text` (4.14), `In_channel.input_lines` (5.1) | `in_channel`, `input_line`; `with_open_text` closes; `In_channel.fold_lines` (5.1) | the exception `Sys_error` holding only a String; `Unix_error` with a code | `string` | unspecified (`Sys.readdir`) |
+| Python | `Path.read_text`, `read_bytes`, `write_text` | `open` and the `with` statement | an exception class per kind: `FileNotFoundError`, `PermissionError`, ... | `str` or `pathlib.Path` | unspecified (`os.listdir`) |
 
-- A: Rust's names throughout. They are precise (`remove_dir` versus
+What this shows:
+
+- **Whole-file functions are what most programs want.** Rust (1.26),
+  Java (`readString`, Java 11) and OCaml (`input_all`, 4.14) all added
+  them late, after people wrote the same five lines over and over. C
+  and C++ still have none. Pyking has them already and keeps them as
+  the first thing a program reaches for.
+- **Closing is tied to a scope everywhere it is safe**: Rust's `Drop`,
+  C++'s destructors, Java's try-with-resources, Python's `with`, and,
+  in the two functional languages, a function that is handed the open
+  file and closes it when it returns (Haskell's `withFile`, OCaml's
+  `with_open_text`). Only C leaves it to the programmer. Pyking has no
+  destructors and no `with` statement, and is functional, so the
+  Haskell and OCaml way fits it (3.4).
+- **Errors a program can match on** (Rust's `ErrorKind`, Java's and
+  Python's exception classes) are more useful than OCaml's `Sys_error`
+  string, which a program can only print. Pyking already has the
+  datatype `FsError` (3.3).
+- **Paths as plain strings** work well in C, Haskell, OCaml and
+  Python's `os.path`; a type of its own is what Rust, C++, Java and
+  Scala chose (3.5).
+- **No language but Scala's os-lib sorts a listing.** Pyking promises
+  the same output on every target, so it sorts (3.3).
+
+#### The design questions
+
+| # | Question | Alternatives | Recommendation | Where |
+|---|---|---|---|---|
+| Q1 | How is the library split into modules? | A: one module `fs`, with a submodule `fs.path`. B: several modules, `fs`, `path` and `file`, as OCaml (`Sys`, `Filename`, `In_channel`) and Haskell (`directory`, `filepath`) split it. C: streams in `io`, as Python's `open` and OCaml's `Stdlib` have them. | A | 3.7 |
+| Q2 | Whose names? | Rust's, Python's, Scala os-lib's, or C++'s | Rust's, with Python's where Rust's are awkward | below |
+| Q3 | Easy forms, and their safe twins | the convention of 0.1: a default, a `Bool` for an action, a `_result` twin | as 0.1, without exceptions | 3.3 |
+| Q4 | What an error is | a datatype per kind, a struct with a kind and a message, a String | the datatype `FsError` (built in phase 1), with one case more, `Closed` | 3.3 |
+| Q5 | Big files | whole files only; handles that are opened and closed; a function handed the open file; folding over lines | whole files, then folds and functions handed a reader or a writer; no free handles until the language has resources (W43) | 3.4 |
+| Q6 | What a path is | a String, or a type `Path` | a String, with `fs.path` functions on it | 3.5 |
+| Q7 | Separators on Windows | `/` everywhere, or `\` on Windows | `/` when writing, both when reading | 3.5 |
+| Q8 | Order of a listing | the host's, or sorted | sorted, by code point | 3.3 |
+| Q9 | Binary files before `Bytes` exists? | wait for `Bytes`; use `[Int]` now; or text first and bytes later | text first, now; the bytes functions when `Bytes` comes (W10), with names of their own so nothing changes | 3.9 |
+| Q10 | File sizes past 2 GiB | `Int` documented; `Float`; wait for `Int64` | `Int`, documented, then `Int64` (W40) | 3.3 |
+
+**Q2, the names.** The table shows each operation in the eight
+languages and in the proposal:
+
+| Operation | Rust (`std::fs`) | C (ISO and POSIX) | C++ (`std::filesystem`) | Java (`Files`) | Scala (os-lib) | Haskell (`directory`, `System.IO`) | OCaml | Python | **Pyking** |
+|---|---|---|---|---|---|---|---|---|---|
+| Read text | `read_to_string` | (by hand) | (by hand, `ifstream`) | `readString` | `os.read` | `readFile` | `In_channel.input_all` | `Path.read_text` | `read_text` |
+| Read lines | `read_to_string` then `lines` | (`fgets` loop) | (`getline` loop) | `readAllLines` | `os.read.lines` | `lines <$> readFile` | `In_channel.input_lines` | `read_text().splitlines()` | `read_lines` |
+| Read bytes | `read` | `fread` | (by hand) | `readAllBytes` | `os.read.bytes` | `ByteString.readFile` | `In_channel.input_all` (binary) | `Path.read_bytes` | `read_bytes` |
+| Write | `write` | `fputs` | `ofstream <<` | `writeString` | `os.write.over` | `writeFile` | `Out_channel.output_string` | `write_text` | `write_text` |
+| Append | `OpenOptions::append` | `fopen(p, "a")` | `std::ios::app` | `StandardOpenOption.APPEND` | `os.write.append` | `appendFile` | `Open_append` | `open(p, "a")` | `append_text` |
+| Exists | `Path::exists` | `stat` | `exists` | `exists` | `os.exists` | `doesPathExist` | `Sys.file_exists` | `exists` | `exists` |
+| Is a file, a directory | `is_file`, `is_dir` | `stat` with `S_ISREG`, `S_ISDIR` | `is_regular_file`, `is_directory` | `isRegularFile`, `isDirectory` | `os.isFile`, `os.isDir` | `doesFileExist`, `doesDirectoryExist` | `Sys.is_regular_file`, `Sys.is_directory` | `is_file`, `is_dir` | `is_file`, `is_dir` |
+| Size, time changed | `metadata` | `stat` | `file_size`, `last_write_time` | `size`, `getLastModifiedTime` | `os.size`, `os.mtime` | `getFileSize`, `getModificationTime` | `Unix.stat` | `stat` | `size`, `modified`, `metadata` |
+| List a directory | `read_dir` | `opendir`, `readdir` | `directory_iterator` | `list` | `os.list` | `listDirectory` | `Sys.readdir` | `os.listdir`, `iterdir` | `list_dir` |
+| List a tree | (the `walkdir` crate) | `nftw` | `recursive_directory_iterator` | `walk` | `os.walk` | (none) | (none) | `os.walk` | `walk` |
+| Make a directory | `create_dir` | `mkdir` | `create_directory` | `createDirectory` | `os.makeDir` | `createDirectory` | `Sys.mkdir` | `mkdir` | `create_dir` |
+| ... with its parents | `create_dir_all` | (none) | `create_directories` | `createDirectories` | `os.makeDir.all` | `createDirectoryIfMissing True` | (none) | `makedirs` | `create_dir_all` |
+| Remove a file | `remove_file` | `remove`, `unlink` | `remove` | `delete` | `os.remove` | `removeFile` | `Sys.remove` | `unlink` | `remove_file` |
+| Remove an empty directory | `remove_dir` | `rmdir` | `remove` | `delete` | `os.remove` | `removeDirectory` | `Sys.rmdir` | `rmdir` | `remove_dir` |
+| Remove a tree | `remove_dir_all` | (none) | `remove_all` | (none: `walk` and `delete`) | `os.remove.all` | `removeDirectoryRecursive` | (none) | `shutil.rmtree` | `remove_dir_all` |
+| Rename | `rename` | `rename` | `rename` | `move` | `os.move` | `renamePath` | `Sys.rename` | `rename` | `rename`, `move` |
+| Copy a file | `copy` | (none) | `copy_file` | `copy` | `os.copy` | `copyFile` | (none) | `shutil.copy` | `copy_file` |
+| Copy a tree | (none) | (none) | `copy` with `recursive` | (none) | `os.copy` | (none) | (none) | `shutil.copytree` | `copy_dir_all` |
+| Temporary directory | `env::temp_dir` | (`TMPDIR`) | `temp_directory_path` | `java.io.tmpdir` | `os.temp.dir` | `getTemporaryDirectory` | `Filename.get_temp_dir_name` | `tempfile.gettempdir` | `temp_dir` |
+| A new temporary file | (the `tempfile` crate) | `mkstemp`, `tmpfile` | (none) | `createTempFile` | `os.temp` | `openTempFile` | `Filename.temp_file` | `tempfile.mkstemp` | `make_temp_file` |
+| Absolute, links resolved | `canonicalize` | `realpath` | `canonical` | `toRealPath` | (paths are absolute) | `canonicalizePath` | `Unix.realpath` | `resolve` | `canonical` |
+| Line by line, closed after | `BufReader::lines` and `Drop` | `fgets` and `fclose` | `getline` and RAII | `Files.lines` in try-with-resources | `os.read.lines.stream` | `withFile`, `hGetLine` | `In_channel.with_open_text`, `fold_lines` | `with open(p) as f: for line in f` | `with_reader`, `fold_lines`, `for_lines` |
+
+The choice:
+
+- A: Rust's names throughout. They are precise (`remove_dir` against
   `remove_dir_all`), plain snake_case, and Pyking's Option and Result
   already use Rust's names.
-- B: Python's. Familiar to Pyking's main audience, but inconsistent
-  across `os`, `shutil` and `pathlib`, and abbreviated (`rmtree`,
-  `makedirs`, `unlink`).
-- C: Scala os-lib's (`os.remove.all`). They are neat, but they rely on
-  objects with `apply`, which Pyking does not have.
+- B: Python's. Familiar to Pyking's audience, but spread over `os`,
+  `shutil` and `pathlib`, and abbreviated (`rmtree`, `makedirs`,
+  `unlink`).
+- C: Scala os-lib's (`os.remove.all`). Neat, but built on objects with
+  `apply`, which Pyking does not have; as submodules they would be
+  `fs.remove.all`, and `fs.remove` could not be both a function and a
+  submodule.
+- D: C++'s. `remove` that removes either a file or an empty directory
+  is convenient, but `create_directories` and `is_regular_file` are
+  long, and C++ has no whole-file functions to borrow.
 
-**Recommendation: A, Rust's names, with `read_text` and `write_text`
-kept** (Python's names, and already in the module), plus Python's
-clearer words where Rust's are awkward (`list_dir` rather than
-`read_dir`, because `read_dir` sounds as if it reads files).
+**Recommendation: A, Rust's names**, with `read_text` and `write_text`
+kept (Python's, and already in the module), and Python's clearer words
+where Rust's are awkward: `list_dir` rather than `read_dir`, which
+sounds as if it reads files.
 
 ### 3.3 The proposed API
 
-Every function that can fail exists in two forms (0.1):
+Every function that can fail comes in two forms (0.1):
 
-- **The easy form** answers a default value on failure. A function
-  that reads takes the default as its last parameter, `default`, with
-  the empty value as its own default. An action (writing, removing,
-  making a directory) answers a `Bool`: `true` when it worked.
-- **The `_result` twin** answers `Result(T, FsError)`, or `Result((),
-  FsError)` for an action.
+- **The easy form** answers a default value on failure. A function that
+  reads takes the default as its last parameter, `default`, with the
+  empty value as its own default. An action (writing, removing, making
+  a directory) answers a `Bool`: `true` when it worked.
+- **The `_result` twin** answers `Result(T, FsError)`, or
+  `Result((), FsError)` for an action. It is the one to write `?` after.
 
-The tables list the easy form; each has a `_result` twin unless it says
-otherwise. Paths are Strings (3.5 says why, and covers the path
-helpers).
+The tables list the easy form; each has a `_result` twin unless the
+table says otherwise. Paths are Strings (3.5).
 
 ```
 text = fs.read_text("notes.txt")                    # "" if it cannot be read
@@ -857,13 +1144,21 @@ text = fs.read_text("notes.txt", default = "(none)")
 if not fs.write_text("out.txt", text):
     eprint("could not write out.txt")
 
-match fs.read_text_result("config.json"):              # when the reason matters
+match fs.read_text_result("config.json"):           # when the reason matters
     case Ok(s): use_config(s)
     case Error(fs.NotFound(_)): use_defaults()
     case Error(e): eprint(fs.message(e))
+
+def copy_notes(dir: String) -> Result((), fs.FsError):  # with ?
+    fs.create_dir_all_result(dir + "/backup")?
+    for name in fs.list_dir_result(dir)?:
+        if fs.path.extension(name) == Some("txt"):
+            fs.copy_file_result(fs.path.join(dir, name),
+                                fs.path.join_all([dir, "backup", name]))?
+    Ok(())
 ```
 
-**Errors:**
+**Errors.** The datatype built in phase 1, with one case more:
 
 ```
 datatype FsError:
@@ -873,168 +1168,436 @@ datatype FsError:
     NotADirectory(path: String)
     IsADirectory(path: String)
     DirectoryNotEmpty(path: String)
-    InvalidUtf8(path: String)           # built without the position (phase 1)
+    InvalidUtf8(path: String)
+    Closed(path: String)                # new: a reader or writer used after its function returned (3.4)
     Unsupported(operation: String)      # the browser, or a host without it
     Other(path: String, message: String)
 
 fs.message(e: FsError) -> String        # "no such file: notes.txt"
 ```
 
-The alternatives for the error type:
+The alternatives for the error type were:
 
 - one datatype with a case per kind, as above (Rust's `io::ErrorKind`,
-  and Python's exception classes, `FileNotFoundError` and so on);
-- a struct holding a kind and a message (Rust's `io::Error`);
-- just a String.
+  Java's and Python's exception classes);
+- a struct holding a kind and a message (Rust's `io::Error`, C's
+  `errno` with `strerror`);
+- just a String (OCaml's `Sys_error`).
 
-**Recommendation: the datatype.** A program can `match` on
-`NotFound(_)` to make the file, which a String does not allow. The
-`Other` case keeps the host's own message.
+The datatype is built (phase 1): a program can `match` on `NotFound(_)`
+to make the file, which a String does not allow, and `Other` keeps the
+host's own message.
 
 **Reading and writing whole files:**
 
 | Function | Easy form's type | Notes |
 |---|---|---|
-| `read_text(path, default = "")` | `-> String` | UTF-8. Bad UTF-8 is replaced (U+FFFD), as `text.from_utf8` does. `read_text_result` reports it as `InvalidUtf8` instead. |
+| `read_text(path, default = "")` | `-> String` | Built. UTF-8, strictly: a file that is not valid UTF-8 gives the default, and `InvalidUtf8` in the twin. Line ends are kept. |
 | `read_lines(path, default = [])` | `-> [String]` | Split as `text.lines` does: no line ends, and `\r\n` counts as one |
-| `read_bytes(path, default = bytes())` | `-> Bytes` | `list(fs.read_bytes(p))` for a `[Byte]` |
-| `write_text(path, s)` | `-> Bool` | Makes the file, or replaces its contents. Writes UTF-8 with no byte-order mark, and does not change line ends. |
+| `write_text(path, s)` | `-> Bool` | Built. Makes the file, or replaces its contents. UTF-8 with no byte-order mark; line ends are not changed. |
 | `write_lines(path, lines)` | `-> Bool` | Each line followed by `\n` |
-| `write_bytes(path, b)` | `-> Bool` | Takes `Bytes`; `fs.write_bytes(p, bytes(xs))` for a list |
-| `append_text(path, s)`, `append_bytes(path, b)` | `-> Bool` | Makes the file if it is missing |
-| `create_new(path, s)` | `-> Bool` | `false` when the file is there already: the safe way to claim a name (Rust's `OpenOptions::create_new`, C's `O_EXCL`) |
+| `append_text(path, s)` | `-> Bool` | Makes the file if it is missing |
+| `create_new(path, s)` | `-> Bool` | `false` when the file is there already: the safe way to claim a name (Rust's `OpenOptions::create_new`, C's `O_EXCL`, Java's `CREATE_NEW`) |
+| `read_bytes(path, default = bytes())` | `-> Bytes` | With `Bytes` (W10, item W16f) |
+| `write_bytes(path, b)`, `append_bytes(path, b)` | `-> Bool` | With `Bytes` (W16f); `fs.write_bytes(p, bytes(xs))` for a list |
 
-**Asking about paths:** none of these can fail, so they have no
-`_result` twin.
+**Asking about paths.** These cannot fail, so they have no `_result`
+twin, except `metadata`:
 
 | Function | Type | Notes |
 |---|---|---|
-| `exists(path)` | `-> Bool` | Kept |
-| `is_file(path)`, `is_dir(path)`, `is_symlink(path)` | `-> Bool` | False when nothing is there |
+| `exists(path)` | `-> Bool` | Built. Kept as it is: a file. |
+| `is_file(path)`, `is_dir(path)`, `is_symlink(path)` | `-> Bool` | `false` when nothing is there |
 | `metadata(path)` | `-> Option(Metadata)` | `struct Metadata(kind: Kind, size: Int, modified: Int, readonly: Bool)`, with `Kind` being `File`, `Dir`, `Symlink` or `Other`. `modified` is in seconds since 1970, as `time.instant` is. `None` when nothing is there; `metadata_result` gives the reason. An Option rather than a default, because there is no natural empty `Metadata`. |
 | `size(path, default = 0)` | `-> Int` | The file's size in bytes |
-| `modified(path, default = 0)` | `-> Int` | |
+| `modified(path, default = 0)` | `-> Int` | Seconds since 1970 |
 
-`size` as an `Int` overflows past 2 GiB on the targets where `Int` is
-32 bits. Three ways to handle it: accept and document it; use a
-`Float`, which is exact to 2^53; or wait for `Int64`.
-**Recommendation: `Int`, documented, and change it to `Int64` when
-that type exists** (Part 11, W40). `Float` for a byte count would be odd
-forever after.
+`exists` answering `false` for a directory differs from Rust's
+`Path::exists` and Python's `exists`, which answer `true`. It is built
+so (phase 1), and `is_dir` covers the other case; a program asking
+"is anything there?" writes `fs.exists(p) or fs.is_dir(p)`.
+
+**File sizes (Q10).** `size` as an `Int` is only promised up to 2 GiB,
+since an `Int` holds at least the signed 32-bit range. Three ways to
+handle it: accept and document it; use a `Float`, which is exact to
+2^53; or wait for `Int64`. **Recommendation: `Int`, documented, and
+`Int64` when that type exists** (W40). A `Float` for a byte count would
+be odd for ever after. Every target but plain C computes the full size
+in practice.
 
 **Directories:**
 
 | Function | Easy form's type | Notes |
 |---|---|---|
-| `list_dir(path, default = [])` | `-> [String]` | The entries' names, without `.` and `..`, **sorted**, so a program gives the same output on every system. Hosts list in different orders, and Python's `os.listdir` is unsorted, which surprises people. |
-| `list_paths(path, default = [])` | `-> [String]` | The same entries, as paths joined to `path` |
-| `walk(path, default = [])` | `-> [String]` | Every file and directory below `path`, depth-first and sorted. Symlinks to directories are not followed (Python's default). |
-| `glob(pattern)` | `-> [String]` | `*`, `?`, `[abc]` and `**`, matched in Pyking over `walk`. Python's `glob`, Rust's `glob` crate. Finding nothing is not a failure, so it has no `_result` twin. Low priority. |
+| `list_dir(path, default = [])` | `-> [String]` | The entries' names, without `.` and `..`, **sorted by code point**, so a program prints the same on every system (Q8). Every host lists in its own order. |
+| `list_paths(path, default = [])` | `-> [String]` | The same entries, joined to `path` |
+| `walk(path, default = [])` | `-> [String]` | Every file and directory below `path`, as paths, depth-first, sorted within each directory. Symlinks to directories are not followed (Python's default, and Rust's `walkdir`'s). |
+| `glob(pattern)` | `-> [String]` | `*`, `?`, `[abc]` and `**`, matched in Pyking over `walk`, sorted. Finding nothing is not a failure, so no `_result` twin. |
 | `create_dir(path)` | `-> Bool` | The parent must exist |
-| `create_dir_all(path)` | `-> Bool` | Makes the parents too; `true` if it exists already |
+| `create_dir_all(path)` | `-> Bool` | Makes the parents too; `true` if it is there already |
 | `remove_file(path)` | `-> Bool` | |
 | `remove_dir(path)` | `-> Bool` | Only an empty directory |
 | `remove_dir_all(path)` | `-> Bool` | The directory and everything in it. Symlinks are removed, not followed. |
-| `remove(path)` | `-> Bool` | A file or an empty directory, whichever it is |
+| `remove(path)` | `-> Bool` | A file or an empty directory, whichever it is (C++'s `remove`) |
 | `rename(from, to)` | `-> Bool` | On one filesystem, replacing `to` where the host allows it. Atomic on Unix. |
-| `move(from, to)` | `-> Bool` | `rename`, or copy and then delete when `rename` cannot cross filesystems (Python's `shutil.move`) |
-| `copy_file(from, to)` | `-> Bool` | Contents only |
+| `move(from, to)` | `-> Bool` | `rename`, or copy and then remove when `rename` cannot cross filesystems (Python's `shutil.move`) |
+| `copy_file(from, to)` | `-> Bool` | The contents, replacing `to` |
 | `copy_dir_all(from, to)` | `-> Bool` | A tree, made of `create_dir_all` and `copy_file` in Pyking |
 | `temp_dir()` | `-> String` | The system's directory for temporary files; cannot fail |
-| `make_temp_dir(prefix, default = "")`, `make_temp_file(prefix, default = "")` | `-> String` | A new, unique one; the caller removes it |
-| `canonical(path, default = "")` | `-> String` | Absolute, with symlinks, `.` and `..` resolved (Rust's `canonicalize`, Python's `resolve`). Something must be there. |
-| `read_link(path)`, `symlink(target, link)` | | Low priority, and Windows needs special rights to make a symlink |
-| `set_readonly(path, flag)` | `-> Bool` | The one permission bit that exists on every system. Unix modes (`chmod`) can come as `fs.unix.set_mode`, which fails on Windows. |
+| `make_temp_dir(prefix, default = "")`, `make_temp_file(prefix, default = "")` | `-> String` | A new, unique one, made at once so no other program can take the name; the caller removes it |
+| `canonical(path, default = "")` | `-> String` | Absolute, with symlinks, `.` and `..` resolved. Something must be there. |
+| `set_readonly(path, flag)` | `-> Bool` | The one permission bit every system has |
+| `read_link(path, default = "")`, `symlink(target, link)` | | Low priority: Windows needs special rights to make a symlink |
 
 **A default cannot be another parameter.** Pyking evaluates a default
 in the scope the `def` is written in ("Default parameters"), so
 `canonical(path, default = path)` is not possible, and the default is
 `""`. A program wanting the path back writes `fs.canonical(p, p)`.
 
-The current directory belongs to the process rather than to the
+The current directory belongs to the process rather than the
 filesystem, so `current_dir` and `set_current_dir` go in `sys` (Rust
-puts them in `std::env`, Python in `os`).
+puts them in `std::env`, Python in `os`, C++ has
+`std::filesystem::current_path`). They come with phase 1b nonetheless
+(W16b), since relative paths need them.
 
 ### 3.4 Big files, and reading a piece at a time
 
-Everything above reads or writes a whole file at once. Ways to handle
-files too big for that:
+Everything in 3.3 reads or writes a whole file at once. A log of a few
+gigabytes, or a program that writes its output as it goes, needs
+another way (Q5):
 
 | | Idea | Seen in | Pros | Cons |
 |---|---|---|---|---|
 | A | Whole files only | Python's `Path.read_text`, Scala's `os.read` | Simple; nothing to close | Large files do not fit in memory |
-| B | Handles: `open`, `read_line`, `write`, `close` | C, Python's `open`, Rust's `File` | Complete | Pyking has nothing that closes a handle automatically (no `with` statement, no destructors). A forgotten `close` leaks the handle, and a handle is mutable state, which a functional module should not have. |
-| C | A function that is given the open file and closes it afterwards: `fs.with_lines(path, lam lines. ...)` | Haskell's `withFile`, Scala's `Using`, Python's `with`, Ruby's `File.open` with a block | Closing is guaranteed | Only for reading or writing in one go |
-| D | Folding over the lines: `fs.fold_lines(path, init, lam (acc, line). ...)`, and `fs.for_lines(path, f)` with `use mutation` | Haskell's streaming libraries, OCaml's `In_channel.fold_lines` | Constant memory, functional, nothing to close | Only reads |
+| B | Free handles: `open`, `read_line`, `write`, `close` | C's `FILE *`, Python's `open`, Rust's `File`, Java's streams | Complete: random access, several files open at once, a file kept open between calls | Pyking has nothing that closes a handle by itself: no destructors (Rust, C++), no `with` (Python, Java). A forgotten `close` leaks the handle, as in C. |
+| C | A function handed the open file, which is closed when it returns: `fs.with_reader(path, f)` | Haskell's `withFile`, OCaml's `In_channel.with_open_text`, Scala's `Using`, Ruby's `File.open` with a block | Closing is guaranteed; reads like Python's `with` | The reader can escape the function, as a Haskell handle can; it must then be defined what using it does |
+| D | Folding over the lines: `fs.fold_lines(path, init, f)` | OCaml's `In_channel.fold_lines`, Haskell's streaming libraries, Java's `Files.lines().reduce` | Constant memory, functional, nothing to close | Only reads, only lines |
 
-**Recommendation: A now, then D**, and C for writing
-(`fs.with_writer(path, lam w. ...)`, where `w` takes `write` and
-`write_line` and is closed when the function returns). B only if
-programs turn out to need it. It also needs a decision about resources
-in general (Part 10.2).
+**Recommendation: A, C and D together, and B later**, when the
+language has a way to close resources (W43). C and D give everything
+except keeping a file open between unrelated calls, and neither can
+leak.
+
+**Folding and walking over lines (D):**
+
+| Function | Type | Notes |
+|---|---|---|
+| `fold_lines(path, init, f)` | `(String, a, (a, String) -> a) -> a` | `f` gets the value so far and each line, without its line end. The easy form answers `init` when the file cannot be opened, and what it has folded so far when reading fails part way; `fold_lines_result` answers the error. |
+| `for_lines(path, f)` | `(String, (String) -> ()) -> Bool` | For a program that prints, or uses `use mutation` |
+| `count_lines(path, default = 0)` | `-> Int` | `fold_lines` counting; common enough to name |
+
+```
+total = fs.fold_lines("sales.csv", 0, lam (sum, line). sum + int(text.split(line, ",")[2], 0))
+fs.for_lines("log.txt", lam line. if text.contains(line, "ERROR") then print(line) else ())
+```
+
+**Readers and writers (C):**
+
+| Function | Type | Notes |
+|---|---|---|
+| `with_reader(path, f, default)` | `(String, (Reader) -> a, a) -> a` | Opens the file for reading, hands `f` a `Reader`, closes it when `f` returns, and answers what `f` answered; `default` when the file cannot be opened. `with_reader_result` answers `Result(a, FsError)`. |
+| `with_writer(path, f, default)` | `(String, (Writer) -> a, a) -> a` | Opens the file for writing, replacing what it held; flushed and closed when `f` returns |
+| `with_appender(path, f, default)` | `(String, (Writer) -> a, a) -> a` | The same, appending |
+| `read_line(r, default = "")` | `(Reader) -> String` | The next line, without its line end. The default at the end, or on an error. |
+| `read_line_option(r)` | `(Reader) -> Option(String)` | `None` at the end: the form for a loop, since an empty line and the end are different |
+| `read_chars(r, n)` | `(Reader, Int) -> String` | Up to `n` characters; fewer at the end |
+| `read_rest(r)` | `(Reader) -> String` | Everything left |
+| `is_eof(r)` | `(Reader) -> Bool` | As `io.is_eof` |
+| `write(w, s)`, `write_line(w, s)` | `(Writer, String) -> Bool` | As `io.write` and `io.write_line` |
+| `flush(w)` | `(Writer) -> Bool` | |
+
+Each of these has a `_result` twin but `read_line_option` and
+`is_eof`. The names are `io`'s on purpose: a reader is to a file what
+`io` is to standard input, so a program moves from one to the other by
+adding a parameter.
+
+```
+def first_error(r: fs.Reader) -> Option(String):
+    match fs.read_line_option(r):
+        case None: None
+        case Some(line):
+            if text.starts_with(line, "ERROR") then Some(line) else first_error(r)
+
+found = fs.with_reader("server.log", first_error, None)   # stops reading at the first match
+
+def squares(w: fs.Writer):
+    for i in range(1, 1001):
+        fs.write_line(w, string(i * i))
+
+fs.with_writer("squares.txt", squares, ())
+```
+
+`first_error` is a tail call, so it reads a file of any length in
+constant space on every target.
+
+**What `Reader` and `Writer` are.** A struct holding the host's number
+for the open file, and its path for messages. The number is an `Int`,
+which crosses the boundary on every target (3.6). A reader or writer is
+an effect, as `print` and `io.read_line` are, so none of this needs
+`use mutation`.
+
+**A reader that escapes.** `f` can answer the reader itself, or keep it
+in a closure, and use it after `with_reader` has closed it. The
+alternatives:
+
+- undefined, as a closed `FILE *` is in C: rejected, since every
+  target would do something different;
+- a runtime error, as Haskell's "handle is closed": consistent, but a
+  crash;
+- **the defined failure of the convention (recommended)**: an easy form
+  answers its default, a twin answers `Error(Closed(path))`. The host
+  never reuses a number, so a closed reader cannot reach a file opened
+  later.
+
+A type system that keeps the reader from escaping (Rust's lifetimes,
+Haskell's `ST`-style rank-2 types) is far more than Pyking needs here.
+
+**Binary files and random access** come with `Bytes` (W16f):
+`with_binary_reader` and `with_binary_writer`, `read_bytes(r, n)`,
+`write_bytes(w, b)`, `seek(r, position)` and `position(r)`. A position
+is a count of bytes, which is why seeking is only offered on binary
+readers: a byte offset into UTF-8 text can fall inside a character.
+
+**Choosing how a file is opened.** Rust has `OpenOptions` and C a mode
+string (`"r+"`, `"a"`); Java takes a list of `StandardOpenOption`s.
+Pyking has a function per common case (`with_writer`,
+`with_appender`, `create_new`). A struct of options can be added if
+programs need the rarer combinations; nothing above would change.
 
 ### 3.5 Paths
 
-**What a path is:**
+**What a path is (Q6):**
 
-- A: a String, as Python's `os.path` and Go's `filepath` use, and as
-  `fs` uses today.
-- B: a type of its own, `Path`: Rust's `PathBuf`, Python's `pathlib`,
-  Java's `Path`.
+- A: a String, as C, Haskell (`FilePath = String`), OCaml, Go's
+  `filepath` and Python's `os.path` have it, and as `fs` has it today.
+- B: a type of its own: Rust's `PathBuf`, C++'s `std::filesystem::path`,
+  Java's `Path`, Scala os-lib's `os.Path`, Python's `pathlib`.
 
-B prevents mixing a path with other text, and gives methods. But it
-means a conversion at every use. Pyking has no methods on datatypes,
-so `path.parent(p)` reads the same whichever type `p` is.
-**Recommendation: A**, with a submodule of pure functions on Strings:
+B keeps a path apart from other text, and in those languages gives
+methods and an operator (`/` in C++, Python and Scala). But it costs a
+conversion at every use, and Pyking has no methods or user-defined
+operators to make it pay: `fs.path.parent(p)` reads the same whichever
+type `p` is. **Recommendation: A**, with a submodule of pure functions
+on Strings:
 
-| `fs.path` function | Python | Rust |
-|---|---|---|
-| `join(a, b)`, `join_all(parts)` | `os.path.join` | `Path::join` |
-| `parent(p) -> Option(String)` | `dirname` | `parent` |
-| `file_name(p) -> Option(String)` | `basename` | `file_name` |
-| `stem(p)`, `extension(p) -> Option(String)` | `splitext` | `file_stem`, `extension` |
-| `with_extension(p, ext)` | `with_suffix` | `with_extension` |
-| `is_absolute(p)` | `isabs` | `is_absolute` |
-| `normalize(p)` | `normpath` | (none; resolves `.` and `a/..` without touching the disk) |
-| `components(p) -> [String]` | `Path.parts` | `components` |
-| `relative_to(p, base) -> Option(String)` | `relpath` | `strip_prefix` |
-| `separator` | `os.sep` | `MAIN_SEPARATOR` |
+| `fs.path` function | Type | Python | Rust | C++ | Java | Haskell (`filepath`) | OCaml (`Filename`) |
+|---|---|---|---|---|---|---|---|
+| `join(a, b)`, `join_all(parts)` | `-> String` | `os.path.join` | `Path::join` | `operator/` | `resolve` | `</>` | `concat` |
+| `parent(p)` | `-> Option(String)` | `dirname` | `parent` | `parent_path` | `getParent` | `takeDirectory` | `dirname` |
+| `file_name(p)` | `-> Option(String)` | `basename` | `file_name` | `filename` | `getFileName` | `takeFileName` | `basename` |
+| `stem(p)`, `extension(p)` | `-> Option(String)` | `splitext` | `file_stem`, `extension` | `stem`, `extension` | (none) | `takeBaseName`, `takeExtension` | `remove_extension`, `extension` |
+| `with_extension(p, ext)` | `-> String` | `with_suffix` | `with_extension` | `replace_extension` | (none) | `replaceExtension` | (none) |
+| `is_absolute(p)` | `-> Bool` | `isabs` | `is_absolute` | `is_absolute` | `isAbsolute` | `isAbsolute` | `is_relative`, negated |
+| `normalize(p)` | `-> String` | `normpath` | (none) | `lexically_normal` | `normalize` | `normalise` | (none) |
+| `components(p)` | `-> [String]` | `Path.parts` | `components` | iterating a `path` | iterating a `Path` | `splitDirectories` | (none) |
+| `relative_to(p, base)` | `-> Option(String)` | `relpath` | `strip_prefix` | `lexically_relative` | `relativize` | `makeRelative` | (none) |
+| `native(p)` | `-> String` | (none) | (none) | `make_preferred` | (none) | (none) | (none) |
+| `separator` | `String` | `os.sep` | `MAIN_SEPARATOR` | `preferred_separator` | `File.separator` | `pathSeparator` | `dir_sep` |
 
-**Separators on Windows.** Windows accepts `/` in almost every API, so:
+None of these touches the disk, so they never fail and have no twins.
+`extension` answers it without the dot (Rust's way; Python's keeps the
+dot): `extension("a.tar.gz")` is `Some("gz")`.
+
+**Separators on Windows (Q7).** Windows accepts `/` in almost every
+API, so:
 
 - `path.join` writes `/` on every system, so a program's output is the
   same everywhere.
 - Every `path` function reads both `/` and `\` as separators when
-  `sys.os()` is `"windows"`, and treats `C:` and `\\server\share` as
+  `sys.os()` is `"windows"`, and takes `C:` and `\\server\share` as
   the start of an absolute path. Python's `PureWindowsPath` does the
   same.
-- `path.native(p)` gives back the path with `\` for a message to a
+- `path.native(p)` gives the path back with `\`, for a message to a
   Windows user.
 
-The alternative is `\` on Windows throughout (Python's `os.path`
-does). Then a program's printed paths differ between systems, and the
-tests need two expected outputs.
+The alternative is `\` on Windows throughout, as Python's `os.path` and
+C++'s `preferred_separator` have it. Then a program's printed paths
+differ between systems, and its tests need two expected outputs.
 
 ### 3.6 Per target
 
 | Target | Implemented with |
 |---|---|
 | python | `pathlib`, `os`, `shutil`, `tempfile` |
-| node | `fs` (the synchronous functions), `os.tmpdir` |
-| web, iweb | Every function is `Unsupported`; `exists` and the `is_` functions answer false. A later option: a virtual filesystem kept in the page (the playground has files already), or the browser's Origin Private File System. |
-| c | `stdio`; on POSIX, `dirent.h`, `sys/stat.h`, `unistd.h`, `mkdtemp`, `realpath`; on Windows (`#ifdef _WIN32`), `_wfopen`, `FindFirstFileW`, `CreateDirectoryW`, `MoveFileExW`, `GetFullPathNameW`, with UTF-8 converted to UTF-16 (`MultiByteToWideChar`) at each call. Without that conversion, non-ASCII paths fail on Windows. |
+| node | `fs` (the synchronous functions), `os.tmpdir`; a reader is a file descriptor with a buffer of its own, since node has no synchronous line reader |
+| web, iweb | Every function fails with `Unsupported`; `exists` and the `is_` functions answer `false`. A filesystem in the page comes later (W50). |
+| c | `stdio`; on POSIX `dirent.h`, `sys/stat.h`, `unistd.h`, `mkdtemp`, `realpath`, `nftw`; on Windows (`#ifdef _WIN32`, W16e) `_wfopen`, `FindFirstFileW`, `CreateDirectoryW`, `MoveFileExW`, `GetFullPathNameW`, with UTF-8 turned into UTF-16 (`MultiByteToWideChar`) at each call. Without that, non-ASCII paths fail on Windows. |
 | java | `java.nio.file.Files` and `Path`, which cover all of it on every system |
-| ocaml, interpreter | `Sys` (`readdir`, `mkdir`, `rmdir`, `remove`, `rename`, `is_directory`) and `Unix` (`stat`, `lstat`, `readlink`, `symlink`), which is already linked (`time` uses it) |
+| ocaml, interpreter | `Sys` (`readdir`, `mkdir`, `rmdir`, `remove`, `rename`, `is_directory`), `In_channel` and `Out_channel` for readers and writers, and `Unix` (`stat`, `lstat`, `realpath`, `readlink`, `symlink`), which is linked already |
 
-Each host function answers an error code plus a message, which the
-Pyking half turns into an `FsError`. Error kinds are recognised by
-`errno` (C, OCaml's `Unix_error`), by exception class (Python, Java),
-or by `code` (node's `ENOENT`). The mapping is one table per target.
+**The boundary.** Only `Int`, `Float`, `String`, `Char` and `Bool`
+cross it on every target; a list does not cross on Java or plain C, and
+a Result nowhere (`docs/modules.md`, "What may cross the boundary").
+So:
 
-The host side returns a Result-shaped value. A Result cannot cross the
-boundary (`docs/modules.md`), so the host answers a tuple `(Int,
-String, T)`, with an error code, a message and a value, and the Pyking
-half builds the `Result`. This pattern also serves `sys`.
+- **Errors** cross as phase 1 built them: each host keeps the last
+  failure, as C's `errno` does, and `host_error()` and
+  `host_error_text()` answer its kind and its words. `fs.pyk` turns them
+  into an `FsError`. The kinds are numbered alike on every host, in
+  `fs_external.pyk`; `Closed` becomes kind 10.
+- **A listing** crosses one name at a time: `host_list(path) -> Int`
+  reads the directory and answers how many entries it has, and
+  `host_entry(i) -> String` answers each. `fs.pyk` builds the list and
+  sorts it, so every host sorts alike.
+- **A reader or writer** is a number: `host_open(path, mode) -> Int`
+  (−1 on failure), `host_read_line(n) -> String`, `host_at_end(n) ->
+  Bool`, `host_write(n, s)`, `host_close(n)`. Each host keeps a table of
+  its open files and never reuses a number.
+- **Metadata** is a few scalar calls on one `stat` the host keeps:
+  `host_stat(path) -> Int` (the kind, or −1), then `host_size()`,
+  `host_modified()` and `host_readonly()`.
+
+**Lists on plain C.** The functions answering a list (`read_lines`,
+`list_dir`, `walk`, `glob`) need `c23-gc` among the C targets, as every
+list does. `fold_lines`, `for_lines` and the readers are the way to
+work through a file on `c99`.
+
+### 3.7 Where the code lives (Q1)
+
+A library is a directory under `lib/` with the module in two halves
+(`docs/modules.md`, "A module in two halves"): the Pyking half, and the
+declarations of what the host provides, with one implementation of
+those per target. `fs` keeps that shape:
+
+| File | What is in it |
+|---|---|
+| `lib/fs/fs.pyk` | The Pyking half: `FsError` and `message`, `Metadata` and `Kind`, `Reader` and `Writer`, every easy form and its `_result` twin, and what is written in Pyking over the host: `walk`, `glob`, `copy_dir_all`, `move`'s fallback, `fold_lines`, `with_reader` and the others, and sorting. It also holds the submodule `fs.path` (`public def path.join(...)` and so on: PYKING.md, "Submodules"), which is pure Pyking. |
+| `lib/fs/fs_external.pyk` | The host's half, declared: only scalar types, as 3.6 describes |
+| `lib/fs/fs_external.py` | Python |
+| `lib/fs/fs_external_node.js` | node |
+| `lib/fs/fs_external_browser.js` | web and iweb: `Unsupported` |
+| `lib/fs/fs_external.c` | the C targets, POSIX and later Windows |
+| `lib/fs/fs_external.ml` | the OCaml target, and the interpreter, which loads it as a plugin |
+| `lib/fs/FsExternal.java` | Java |
+
+The alternatives were:
+
+- **A: one module `fs` with the submodule `fs.path` (recommended).**
+  One `import fs` gives a program everything. `fs.path` needs no host,
+  so it adds nothing to the six implementations.
+- **B: separate modules**, `fs` for the filesystem, `path` for paths
+  and `file` for readers and writers, as OCaml (`Sys`, `Filename`,
+  `In_channel`) and Haskell (the `directory` and `filepath` packages)
+  split them. Each is smaller, but a program needs two or three
+  imports for one task. Worse, a module named `path` takes a name that
+  nearly every program uses for a variable.
+- **C: readers and writers in `io`**, as Python's builtin `open` and
+  OCaml's `Stdlib.open_in` are. It puts files next to standard input,
+  but then `io` needs the filesystem's errors, and the browser's `io`,
+  which has no files, grows functions that all fail.
+
+`fs.pyk` will be long, perhaps 1500 lines with its documentation. That
+is the price of A; the documentation comments are what the website's
+library page for `fs` is generated from, so each public function needs
+one, with an example that is tested.
+
+**What else changes**, as CLAUDE.md asks of every library change:
+`docs/libraries.md` (the convention, with `fs` as its example),
+PYKING-LLM.md (a row for what a Python programmer would get wrong:
+`exists` is false for a directory, listings are sorted, no `open`
+but `with_reader`), the help and website library pages, the CHANGELOG,
+examples in `essentials/` and `web_examples/`, the playground and the
+notebook (where `fs` fails with `Unsupported` until W50), and tests:
+`tests/fs_*.pyk` on every target, each making and removing its own
+temporary directory, plus `fail_*` cases for the checker's messages.
+
+### 3.8 Not in this proposal
+
+- **Free handles**, opened and closed by hand (3.4 B): after W43.
+- **Sizes past 2 GiB** on every target: with `Int64` (W40).
+- **A filesystem in the browser** (W50): the playground already keeps
+  files, and the Origin Private File System is the browser's own. Then
+  `fs` would work in the playground, the notebook and web pages.
+- **Unix permissions and owners** (`fs.unix.set_mode`, `chown`):
+  they fail on Windows, so in a submodule of their own, when asked for.
+- **Watching for changes, locking files, memory-mapped files**: rare
+  in the programs Pyking is for.
+- **Writing a file atomically** (to a temporary file, then `rename`):
+  a `write_text_atomic` is a few lines over `make_temp_file` and
+  `rename` once those exist; it can be added when wanted.
+
+### 3.9 Order of the work
+
+File handling comes **right after phase 1**, before the integer types,
+as **phase 1b** in "Order of implementation". The original plan had
+`fs` in phase 3, after `Bytes`; it is moved forward and split, so text
+files, directories and paths come first (W16a–W16e, phase 1b). Only the
+binary functions need `Bytes`, so they stay behind as W16f in phase 2,
+right after W10 (Q9):
+
+| # | Work item | Depends on | Size |
+|---|---|---|---|
+| W16a | **`fs.path`** (3.5), in pure Pyking, and `sys.os()`, which it needs to know Windows | | Small |
+| W16b | **`fs`, text and directories** (3.3, without bytes and `glob`): `read_lines`, `write_lines`, `append_text`, `create_new`, the `is_` functions, `metadata`, `size`, `modified`, every directory function, `temp_dir` and the temporary files, `canonical`, `set_readonly`; `sys.current_dir` and `set_current_dir`; on every target, the C host on POSIX | W6, W16a | **Large**, mostly the C host and tests |
+| W16c | **Reading and writing a piece at a time** (3.4): `fold_lines`, `for_lines`, `count_lines`, `Reader` and `Writer`, `with_reader`, `with_writer`, `with_appender`, `Closed` | W16b | Medium |
+| W16d | **`fs.glob`** (3.3) | W16b | Small |
+| W16e | **Windows in the C host** (3.6): UTF-16 paths, `FindFirstFileW` and the rest. The other targets' hosts are portable already. | W16b, W16c | Medium |
+| W16f | **Binary files**: `read_bytes`, `write_bytes`, `append_bytes`, binary readers and writers with `seek` and `position`. **In phase 2**, not 1b, since it needs `Bytes`. | W10, W16c | Medium |
+
+W16a to W16d make a complete library for text files, and none of them
+waits for anything outside phase 1, so they can start at once. W16e
+can be done whenever someone with a Windows machine is free. W16f is
+listed here because it belongs to `fs`, but it is scheduled in phase
+2, right after `Bytes` (W10), since it cannot come before it. Two alternatives were weighed:
+
+- **Keep `fs` after `Bytes`**, as first planned: one change instead of
+  six, but `Bytes` waits for the integer types (W8, the largest item),
+  so files would wait months for something most programs do not need.
+- **`read_bytes` as `[Int]` now**: no wait, but it would be renamed or
+  kept for ever beside the `Bytes` version. Since the binary functions
+  have names of their own, adding them later changes nothing that came
+  before, so there is no reason to give them a temporary type.
+
+### 3.10 What was built, and where it departs from this part
+
+Phase 1b (W16a–W16e) is built as 3.3 to 3.7 describe, with these
+differences, each found while building it:
+
+- **Parameters are called `name`, not `path`**, in `fs.pyk` and
+  `fs_external.pyk`, and so are the fields of `FsError`
+  (`NotFound(name)`). A submodule's name is taken in the whole of its
+  module (PYKING.md, "Submodules"), so a module with `fs.path` cannot
+  also have a parameter `path`. A program is not affected: its own
+  variable `path` sits beside `fs.path.join` without trouble. Go's `os`
+  package uses `name` the same way.
+- **`Metadata` holds three Bools**, `is_file`, `is_dir` and
+  `is_symlink`, rather than a datatype `Kind`: `Kind`'s case `Other`
+  would clash with `FsError`'s, and Rust's `Metadata` answers the same
+  three questions. `metadata` follows a symbolic link, and `is_symlink`
+  says whether the path itself was one. The `size` of a directory is 0
+  on every target, since the hosts disagree on it.
+- **`read_line_result` answers `Result(Option(String), FsError)`**:
+  `Ok(None)` at the end, so the end and an error are told apart.
+- **Failures are made alike in Pyking**, before the host is asked:
+  removing a directory with `remove_file` is `IsADirectory`, a file
+  with `remove_dir` is `NotADirectory`, a directory that is not empty
+  is `DirectoryNotEmpty`, and reading a directory is `IsADirectory`.
+  The hosts answer these differently (macOS says `EPERM` where Linux
+  says `EISDIR`).
+- **`copy_dir_all` copies a symbolic link to a directory as a link**,
+  so a link cannot make the copy go round for ever; a link to a file is
+  copied by its contents.
+- **`glob`** without a wildcard answers the path where something is
+  there. A pattern is written with `/`.
+- **`fs` imports `list`, `text` and `sys`**: `fs.path` asks `sys.os()`
+  whether `\` separates.
+- **Plain C** compiles every function that neither answers nor builds a
+  list. `move` is among those that do not compile there: its fallback
+  across filesystems copies a tree, which lists directories. So are
+  `walk`, `glob`, `copy_dir_all` and `remove_dir_all`.
+- **Java** cannot change the directory a JVM works in, so `sys` keeps
+  the one a program sets in the system property `pyking.cwd`, and
+  `FsExternal` resolves every relative path against it.
+- **The boundary** is as 3.6 says, with the errno-style `host_error`
+  phase 1 built: `host_stat(name, follow)` answers the kind and keeps
+  the size, the time and the read-only bit for the calls after it;
+  `host_list` and `host_entry` list a directory; an open file is a
+  number the host never gives out twice. Kind 10 is `Closed`, 11 the
+  end of a file (for `read_line`), and 12 a rename across filesystems,
+  which `move` copies past.
+- **On Windows** the C host's `read_link` answers `Other`: reading a
+  link's target there needs `DeviceIoControl` and a reparse buffer,
+  left for when the branch can be tested.
 
 ---
 
@@ -2040,122 +2603,6 @@ Ordered by how much they would be used, with a recommendation each.
 
 ---
 
-## Part 11: Order of implementation
-
-Each work item is a complete change in the sense of CLAUDE.md:
-
-- every target, the interpreter, the REPL, the LSP and the debugger;
-- tests on every target, including `fail_*` cases for each error
-  message;
-- PYKING.md, `docs/`, the CHANGELOG, the website and `PYKING-LLM.md`
-  in the same change.
-
-The items are numbered, grouped into phases, and ordered so that each
-uses only what came before it. "Size" is a rough guide: small is a few
-days, medium a week or two, large several weeks.
-
-### Phase 1: the conventions, and `?`
-
-**Done** (CHANGELOG, Unreleased), with three things found on the way:
-an OCaml backend bug (a `return` inside a value-form branch was taken as
-the branch's value), a Java backend bug (Floats bound from `let`
-expressions compared by reference), and a branch of a value-form `if`
-or `match` may now end in `return`, which the lowering of `?` needs.
-The conversions' defaults are lowered by `lower_try.ml` too, so no
-backend implements them. After it, the safe twins were renamed from a
-`try_` prefix to the `_option` and `_result` suffixes (0.2), `text`'s
-`parse_int` and `try_parse_*` were dropped for the builtins `int(s, d)`
-and `int_option(s)`, `float_option`, `bool_option` and `char_option`, and the
-language reference gained a page on error handling.
-
-| # | Work item | Depends on | Size |
-|---|---|---|---|
-| W1 | **The easy and safe convention** written down in `docs/libraries.md` (0.1, 0.2): defaults as a last `default` parameter, actions answering `Bool`, `_option` twins answering Option and `_result` twins Result | | Small |
-| W2 | **The builtin conversions take a default**: `int(s, d)`, `float(s, d)`, `bool(s, d)`, `char(x, d)` (0.1) | W1 | Small |
-| W3 | **Safe parsing**: the builtins `int_option`, `float_option`, `bool_option` and `char_option`, and `text.find_option` (Part 5) | W1 | Small |
-| W4 | **`sys.exit` answers any type**, as `panic` does (4.2) | | Small |
-| W5 | **`?` and `??`**: parser, checker (8.4), elaboration into `match` and `return` in evaluation order, refusal at the top level, the debugger's stepping, the grammars, `fail_*` cases | | Medium |
-| W6 | **`fs` made defined**: today's three functions follow W1, with `FsError` and `read_text_result`, before the rest of `fs` (W16) | W1 | Small |
-
-### Phase 2: integers and bytes
-
-| # | Work item | Depends on | Size |
-|---|---|---|---|
-| W7 | **Type aliases**, `type Name = T` (10.2), so that `Byte` can be declared rather than built in | | Small |
-| W8 | **The six integer types and `Byte`**: literal typing and range errors (1.3), operators with wrapping and Go's shift rule (1.4), conversions and the Char rules (1.5), division by zero (1.9), printing, patterns, the boundary, every backend (1.7), the interpreter in both builds, REPL, LSP, DAP, grammars | W7 (or `Byte` built in) | **Large**, the biggest item |
-| W9 | **`ints`**, generated (1.8) | W8 | Medium |
-| W10 | **The `Bytes` type** (0.3): `bytes(...)`, `list(b)`, indexing, slices, `+`, `==`, `for`, the prelude's sets, printing, Map keys, the boundary, every backend | W8 | Medium |
-| W11 | **The `bytes` module**: searching, splitting, `concat`, reading numbers at a position, hex and Base64 (0.3, Part 9) | W10 | Medium |
-| W12 | **`io` with bytes**: `io.read_bytes() -> Bytes`, `io.write_bytes(b)`, for filters such as a `base64` command (10.2) | W10 | Small |
-| W13 | **A `\u{...}` escape** in String and Char literals (2.2) | | Small |
-
-### Phase 3: text and the system
-
-| # | Work item | Depends on | Size |
-|---|---|---|---|
-| W14 | **`text`, UTF-8 and UTF-16** (Part 2) | W8, W10 | Medium |
-| W15 | **`text`, first round of new functions**: Char tests, `compare` and `less`, splitting, trimming, padding, numbers to text, `quote` (5.2) | W3 | Medium |
-| W16 | **`fs`, complete** (Part 3): every function in 3.3, `fs.path` (3.5), Windows in the C host | W1, W5, W10 | **Large** |
-| W17 | **`sys`, complete** (4.2, 4.3): environment, `os()`, `family()`, `target()`, working directory | W1 | Medium |
-| W18 | **Running programs** (4.4): `shell`, `shell_output`, `run`, `run_result`, `call`, `Command`, `Output` with `Bytes` forms | W17, W10 | **Large**: the C host's processes, on POSIX and Windows |
-| W19 | **Strings walked fast**: `text.to_array(s) -> Array(Char)` on the host, and a check that every library walks Strings once (10.2) | | Small |
-
-### Phase 4: data formats
-
-| # | Work item | Depends on | Size |
-|---|---|---|---|
-| W20 | **`Set(T)`** as a builtin collection, with `MutSet` (10.1) | | Medium |
-| W21 | **`json`**: the datatype (7.2), `parse` and `write` (7.3), accessors and paths (7.4 A and B), builders | W5, W15 | Medium |
-| W22 | **`regex`**: the pattern parser, a Pike VM, the API (Part 6) | W5, W15, W19 | Large, mostly tests |
-| W23 | **`csv`** (10.1) | W15 | Small |
-| W24 | **`url`**: parsing, percent-encoding (`url.encode`, `url.decode`), query strings (9.2, 10.1) | W14 | Small |
-| W25 | **`hash`**: `crc32`, `fnv1a`, `sha1`, `sha256`, `md5` over `Bytes` (10.1) | W9, W10 | Medium |
-| W26 | **Typed JSON**: `json.encode` and `json.decode` as builtins for structs and datatypes (7.4 E) | W21 | Medium |
-| W27 | **`toml`**: a module of its own with its own datatype `Toml`, reading first and writing later, `toml.to_json`, and the accessors `json` has (7.6) | W21; W40 for 64-bit integers, W30 for dates | Medium |
-
-### Phase 5: libraries for programs and teaching
-
-| # | Work item | Depends on | Size |
-|---|---|---|---|
-| W28 | **`test`, `assert` and `pyk test`**: an `assert(cond, message)` builtin removed in release mode as `debug` is, `test.equal`, and a command that finds and runs `test_*` functions (10.1, 10.2) | | Medium |
-| W29 | **`args`**: command-line parsing with `--help` (10.1) | W17 | Small |
-| W30 | **`time`, extended**: `time.ticks()` in milliseconds, `time.sleep`, durations, date arithmetic, ISO 8601 (10.1) | | Medium |
-| W31 | **`queue` and `heap`**: a double-ended queue and a priority queue, immutable and mutable (10.1) | | Small |
-| W32 | **`stats`**: mean, median, variance, standard deviation (10.1) | | Small |
-| W33 | **`terminal`**: colours, clearing, cursor, size, reading a key (10.1) | W17 | Medium |
-| W34 | **`log`**: levels and timestamps on standard error (10.1) | W30 | Small |
-| W35 | **`random`, generator values**: seeded generators besides the global one, and `uuid4` (10.1, 10.2) | | Small |
-| W36 | **`bigint`** (and later `decimal`): integers of any size, in pure Pyking (10.1) | | Medium |
-| W37 | **`fs` streaming**: `fold_lines`, `for_lines`, `with_writer` (3.4) | W16 | Small |
-| W38 | **`fs.glob`** (3.3) | W16 | Small |
-
-### Phase 6: designs of their own
-
-These change the language more deeply. Each needs its own design
-document before work starts.
-
-| # | Work item | Why | Size |
-|---|---|---|---|
-| W39 | **Division by zero on `Int`** defined as a runtime error, as for the new types (1.9) | Removes a difference between targets; changes the meaning of already broken programs | Small, once agreed |
-| W40 | **`Int64` and `UInt64`** (1.2) | File sizes, milliseconds, 64-bit hashes; hard on JavaScript and the playground's interpreter | Large |
-| W41 | **Generic numeric code**: type classes or constrained generics, so that `sum`, `max` and `sort` are written once for every number type (1.8, 10.2) | Six new integer types multiply today's hand-written overloads | Large |
-| W42 | **User-defined indexing**, `v["key"]`, for `json`, `Bytes` and library containers (7.4 C, 10.2) | Probably comes with W41 | Medium |
-| W43 | **Resources**: a `with` statement or another way to close files and processes (3.4, 10.2) | Needed for file handles and running processes alongside the program | Medium |
-| W44 | **Processes in the background**: `sys.spawn`, `wait`, `kill`, pipes (4.4) | Needs W43, and probably W46 | Medium |
-| W45 | **`http`**: a client, then perhaps a small server (10.1) | Host-specific, and asynchronous in the browser | Large |
-| W46 | **Concurrency**: threads, channels or async (10.1) | The targets differ most here | Large |
-| W47 | **`unicode`**: full case mapping, categories, normalisation (10.1) | Large tables | Medium |
-| W48 | **`compress`**: DEFLATE, gzip, zip (10.1) | A few thousand lines of Pyking | Large |
-| W49 | **A `b"..."` literal for `Bytes`** (0.3) | Only if `bytes([...])` turns out awkward | Small |
-
-**What can run in parallel.** Phase 1 and W7–W8 are independent.
-After W8 and W10, items W11–W15 are independent of each other, as are
-W20 and W23–W25 later. Phase 5 items depend on little and can be
-picked up whenever someone has time. Phase 6 waits for its design
-documents.
-
----
-
 ## Decisions taken
 
 | Question | Decision | Where |
@@ -2171,6 +2618,7 @@ documents.
 | JSON constructor names | Compared with other languages; recommended: `JNull`, `JBool`, `JInt`, `JFloat`, `JString`, `JList`, `JObject` | 7.2 |
 | Where Base64 lives | Compared with other languages; recommended: the `bytes` module | Part 9 |
 | `[Byte]` or `Bytes` | Both, with conversions | 0.3 |
+| When files come | High priority: right after phase 1, as phase 1b, before the integer types; only the binary functions (W16f) wait for `Bytes`, in phase 2 | 3.9 |
 
 ## Questions still open
 
@@ -2189,3 +2637,9 @@ documents.
    defaults in the library only is still open to choose instead.
 6. **Library functions take `Bytes` only**, with `bytes(xs)` to convert
    (0.3), or overloads for `[Byte]` everywhere?
+7. **Reading a piece at a time** (3.4): functions handed a reader or a
+   writer, which close it when they return (recommended), or free
+   handles with `open` and `close` now, before the language has a way
+   to close resources (W43)?
+8. **`fs.path` as a submodule of `fs`** (recommended in 3.7), or a
+   module `path` of its own?

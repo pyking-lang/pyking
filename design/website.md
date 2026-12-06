@@ -16,7 +16,7 @@ by `pyk pykhelp` and shown in the playground's Help tab.
 |---|---|---|
 | Install | Install | `sitesrc/install.md` |
 | Getting started | Language overview; Styling tinyweb | `sitesrc/getstarted/` |
-| Documentation | Language reference; Editors; Code on slides; tinyweb in other languages | `PYKING.md`, `sitesrc/documentation/`, `tools/site/tinywebdoc.py` |
+| Documentation | Language reference; Working with files; Editors; Code on slides; tinyweb in other languages | `PYKING.md`, `sitesrc/documentation/`, `tools/site/tinywebdoc.py` |
 | Libraries | one page per module | generated from `lib/` |
 | Playground | the playground | `tools/site/src/pages/playground.astro` |
 
@@ -796,6 +796,26 @@ continuation" and "A block on its header's own line" parts of
   - *Not in Pyking*: `elif`, `lambda`, `global`/`nonlocal`, `try`/
     `except`/`raise`, `with`, decorators, `*args`/`**kwargs`,
     `yield`/generators, `async`, f-strings (to check each).
+
+#### Working with files (new)
+
+`sitesrc/documentation/files.md`, titled "Files and the system", after
+the Grammar in the menu (order 3, label "Working with files"). A
+tutorial on the libraries `sys` and `fs`, a task at a time, linking to
+their library pages for the full reference:
+
+- the plain functions and their `_result` twins;
+- `sys`: arguments, the environment, `os`, `exit`, the current
+  directory;
+- whole files, failures (`FsError`, `message`, `?`), `fs.path`, what
+  is at a path, directories (listing, `walk`, `glob`, copying, moving,
+  removing, temporary ones), big files a line at a time (`fold_lines`,
+  `for_lines`, readers and writers), links;
+- a complete program, the targets that run what, and a table of the
+  Python each function replaces.
+
+A browser page has no filesystem, so its examples are `norun`, each
+with the output it prints when run with `pyk` in an empty directory.
 
 #### tinyweb in other languages (kept, regrouped)
 

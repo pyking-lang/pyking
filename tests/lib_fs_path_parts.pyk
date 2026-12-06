@@ -1,0 +1,17 @@
+# fs.path's functions that answer or take a list: join_all, components,
+# normalize (written over components) and relative_to.
+
+import fs
+
+print(fs.path.join_all(["src", "lib", "fs.pyk"]), fs.path.join_all([]))
+print(fs.path.join_all(["a", "/b", "c"]))
+
+print(fs.path.components("/usr//local/./bin/"), fs.path.components("src/main.pyk"))
+print(fs.path.components(""), fs.path.components("."), fs.path.components("../x"))
+
+for p in ["a/./b/../c//d/", "../x/..", "/..", "a/..", "", "/", "./", "a/b/../../..", "/a/../../b"]:
+    print(p, "->", fs.path.normalize(p))
+
+print(fs.path.relative_to("/home/ada/notes/a.txt", "/home/ada"))
+print(fs.path.relative_to("/etc/hosts", "/home"), fs.path.relative_to("a/b", "a/b"))
+print(fs.path.relative_to("a/b", "/a"), fs.path.relative_to("a//b/./c", "a/b/"))

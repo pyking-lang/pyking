@@ -8,8 +8,8 @@
 # A list and a tuple cross the boundary on python, node, ocaml and
 # c23-gc, which is where most of `sys` reaches. Nothing here is scalar
 # for the sake of being scalar: the host answers with the shape the
-# caller wants. `host_exit` is the exception, and it reaches plain C and
-# Java as well: sys.pyk's `exit` is written over it.
+# caller wants. `host_exit`, `os`, `current_dir` and
+# `host_set_current_dir` are scalar, and reach plain C and Java as well.
 
 ## The arguments the program was started with, not counting the program's
 ## own name: the words after `--` in `pyk program.pyk -- a b`.
@@ -76,6 +76,45 @@ public def prog_name() -> String
 ## true
 ## ```
 public def prog_path() -> String
+
+## The operating system the program is running on.
+##
+## # Returns
+## One of `"linux"`, `"macos"`, `"windows"`, `"freebsd"`, `"browser"`
+## (a web page, on any system) and `"unknown"`. The list is fixed: a
+## program can compare with each and be sure of its spelling.
+##
+## # Examples
+## ```pyking
+## import sys
+## print(sys.os() != "")
+## ```
+## ```stdout
+## true
+## ```
+public def os() -> String
+
+## The directory the program is working in: where a relative path such
+## as `notes.txt` is looked for.
+##
+## # Returns
+## The directory as an absolute path; `""` where the host has none, as
+## in a browser.
+##
+## # Examples
+## ```pyking norun
+## import sys
+## print(len(sys.current_dir()) > 0)
+## ```
+## ```stdout
+## true
+## ```
+public def current_dir() -> String
+
+# Makes `path` the directory the program works in. Answers "" where it
+# did, and the host's words for why not where it did not. sys.pyk's
+# `set_current_dir` and `set_current_dir_result` are written over it.
+def host_set_current_dir(path: String) -> String
 
 # Ends the process with exit status `code`, its output written out
 # first. sys.pyk's `exit` calls it, and answers whatever its caller

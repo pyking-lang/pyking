@@ -1,0 +1,34 @@
+# fs and sys without a list anywhere, so plain C runs it too: whole
+# files, what is at a path, making and removing, renaming and copying,
+# temporary files, and reading and writing a piece at a time. `move`,
+# `walk`, `glob`, `copy_dir_all` and `remove_dir_all` are built on
+# lists, so they are in lib_fs_dirs.pyk, which plain C does not run.
+
+import fs
+import sys
+import text
+
+print(fs.write_text("a.txt", "one\ntwo\n"), fs.append_text("a.txt", "three"), fs.read_text("a.txt") == "one\ntwo\nthree")
+print(fs.create_new("lock", "mine"), fs.create_new("lock", "yours"), fs.read_text("lock"))
+print(fs.is_file("a.txt"), fs.is_dir("a.txt"), fs.size("a.txt"), fs.modified("a.txt") > 0, fs.size("nothing", -1))
+match fs.metadata("a.txt"):
+    case Some(m): print(m.is_file, m.size, m.readonly)
+    case None: print("none")
+
+print(fs.create_dir("box"), fs.create_dir_all("box/inner/deep"), fs.is_dir("box/inner/deep"))
+print(fs.copy_file("a.txt", "box/b.txt"), fs.read_text("box/b.txt") == fs.read_text("a.txt"))
+print(fs.rename("box/b.txt", "box/c.txt"), fs.is_file("box/b.txt"), fs.rename("box/c.txt", "c.txt"))
+print(fs.remove_file("c.txt"), fs.remove_dir("box/inner/deep"), fs.remove("box/inner"), fs.remove_dir("box"), fs.is_dir("box"))
+print(fs.symlink("a.txt", "link"), fs.is_symlink("link"), fs.read_link("link"), fs.canonical("link") == fs.canonical("a.txt"))
+print(fs.set_readonly("lock", true), fs.write_text("lock", "x"), fs.set_readonly("lock", false), fs.write_text("lock", "x"))
+
+file = fs.make_temp_file("pyk-scalar-")
+print(fs.is_file(file), text.starts_with(fs.path.file_name(file) ?? "", "pyk-scalar-"), fs.remove_file(file))
+
+print(fs.count_lines("a.txt"), fs.fold_lines("a.txt", "", lam (all, line). all + "[" + line + "]"))
+print(fs.for_lines("a.txt", lam line. print(text.upper(line))))
+print(fs.with_reader("a.txt", lam r. fs.read_line(r) + "|" + fs.read_chars(r, 2) + "|" + fs.read_rest(r), ""))
+print(fs.with_writer("w.txt", lam w. fs.write_line(w, "x") and fs.write(w, "y"), false), fs.read_text("w.txt") == "x\ny")
+
+sys.set_current_dir(fs.temp_dir())
+print(fs.path.is_absolute(sys.current_dir()), fs.is_dir("."))

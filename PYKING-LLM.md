@@ -397,12 +397,26 @@ print(shapes.square(3), square(4))
   `eprint` writes to standard error; `debug` is for tracing.
 - `import io`: `io.read_line()` reads a line (without its newline),
   `io.is_eof()` says whether input has ended, `io.read()` reads all.
-- `import sys`: `sys.args()` gives the arguments after `--`.
+- `import sys`: `sys.args()` gives the arguments after `--`;
+  `sys.os()` is `"linux"`, `"macos"`, `"windows"`, ...;
+  `sys.current_dir()` and `sys.set_current_dir(path)` (no `os.chdir`).
 - `import fs`: `fs.read_text(path)` (`""` if it cannot be read, or
   `fs.read_text(path, default)`), `fs.write_text(path, text)` (true if
   written); `fs.read_text_result(path)` gives `Ok(text)` or
   `Error(fs.NotFound(path))` and the like. A twin named `..._option`
   answers an Option, `..._result` a Result.
+- `fs` has no `open()` and no `with`: read a big file with
+  `fs.fold_lines(path, init, f)`, `fs.for_lines(path, f)`, or
+  `fs.with_reader(path, f, default)`, where `f` gets a reader for
+  `fs.read_line_option(r)` and the file is closed when `f` returns
+  (`fs.with_writer` likewise). `fs.read_lines(path)` reads all lines.
+- `fs.exists(path)` is false for a directory: use `fs.is_dir(path)`.
+  `fs.list_dir(path)` is sorted (unlike `os.listdir`) and has no `.`
+  or `..`; `fs.walk(path)` lists a tree, `fs.glob("src/**/*.pyk")`
+  matches; `create_dir_all`, `remove_dir_all`, `copy_file`, `move`.
+- Paths are Strings: `fs.path.join(a, b)` (not `os.path.join`),
+  `fs.path.parent(p)` and `fs.path.extension(p)` answer Options,
+  `extension` without the dot (`Some("txt")`).
 
 Given this input:
 

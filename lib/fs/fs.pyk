@@ -1,63 +1,122 @@
-## Reading and writing files.
+## Files and directories: reading and writing files whole or a line at a
+## time, listing, making, copying, moving and removing them, and the
+## submodule `fs.path` for taking paths apart and putting them together.
 ##
 ## Each function that can fail comes twice. The plain one answers a
-## default where it fails -- the text `""`, or `false` for a write --
-## which its last parameter can change. The one named `..._result`
+## default where it fails -- the text `""`, an empty list, or `false`
+## for an action such as a write -- which a last parameter `default`
+## can change where the function has one. The one named `..._result`
 ## answers a `Result` instead, whose `Error` is an `FsError` saying why:
 ## a file that is not there, one the host will not let the program
 ## read, and the rest. It is the one to write `?` after:
-## `text = fs.read_text_result(path)?`. Text is read and written as
-## UTF-8 on every target.
+## `text = fs.read_text_result(name)?`.
+##
+## A path is a String, relative to the directory the program runs in
+## (`sys.current_dir()`), or absolute. Text is read and written as
+## UTF-8 on every target, strictly, and line ends are kept as they are.
+## A directory is listed in sorted order, so a program prints the same
+## on every system.
+##
+## A big file is read a line at a time with `fold_lines` or
+## `for_lines`, or with a `Reader` that `with_reader` opens and closes;
+## `with_writer` writes one a piece at a time. Neither leaves a file
+## open: it is closed when the function handed the reader or writer
+## returns.
 ##
 ## A browser page has no filesystem: there every function fails with
-## `Unsupported`, and `exists` answers `false`.
+## `Unsupported`, and `exists` and the `is_` functions answer `false`.
+## Among the C targets, the functions that answer a list, and those
+## built on one -- `walk`, `glob`, `copy_dir_all`, `remove_dir_all` and
+## `move` -- need `c23-gc`, as every list does.
 #
 # The Pyking half of `fs`. What the host provides is declared in
 # fs_external.pyk beside this file and is in scope here unqualified --
 # the two files are one module -- and each host keeps the last
 # failure's kind and text, which this half turns into an FsError.
+#
+# A parameter holding a path is called `name`, never `path`: `path` is
+# the submodule `fs.path`, and a submodule's name is taken in the whole
+# file (PYKING.md, "Submodules").
+#
+# What can be written once here rather than six times in the hosts is:
+# every check that makes the targets fail alike (a directory where a
+# file was wanted, and the like), sorting, walking a tree, making the
+# parents of a directory, removing and copying trees, and the whole of
+# `fs.path`, which never touches the disk.
+
+import list
+import sys
+import text as strings
 
 
-## Why reading or writing a file failed. Each case holds the path it
-## happened at, or the operation a browser has no filesystem for.
-## `message` describes one in words.
+# topic: Errors
+
+## Why a call to `fs` failed. Each case holds the path it happened at,
+## or the operation a browser has no filesystem for. `message`
+## describes one in words.
 ##
 ## # Examples
 ## ```pyking norun
 ## import fs
 ## match fs.read_text_result("no-such-file.txt"):
 ##     case Ok(text): print(text)
-##     case Error(fs.NotFound(path)): print("no file:", path)
+##     case Error(fs.NotFound(name)): print("no file:", name)
 ##     case Error(problem): print(fs.message(problem))
 ## ```
 ## ```stdout
 ## no file: no-such-file.txt
 ## ```
 public datatype FsError:
-    NotFound(path: String)
-    PermissionDenied(path: String)
-    AlreadyExists(path: String)
-    NotADirectory(path: String)
-    IsADirectory(path: String)
-    DirectoryNotEmpty(path: String)
-    InvalidUtf8(path: String)
+    NotFound(name: String)
+    PermissionDenied(name: String)
+    AlreadyExists(name: String)
+    NotADirectory(name: String)
+    IsADirectory(name: String)
+    DirectoryNotEmpty(name: String)
+    InvalidUtf8(name: String)
+    Closed(name: String)
     Unsupported(operation: String)
-    Other(path: String, message: String)
+    Other(name: String, message: String)
 
 
-# The FsError the host's last failure stands for, at `path`, in
+# The FsError the host's last failure stands for, at `name`, in
 # `operation` (fs_external.pyk numbers the kinds).
-def failure(path: String, operation: String) -> FsError:
+def failure(name: String, operation: String) -> FsError:
     match host_error():
-        case 1: NotFound(path)
-        case 2: PermissionDenied(path)
-        case 3: IsADirectory(path)
-        case 4: InvalidUtf8(path)
+        case 1: NotFound(name)
+        case 2: PermissionDenied(name)
+        case 3: IsADirectory(name)
+        case 4: InvalidUtf8(name)
         case 5: Unsupported(operation)
-        case 7: AlreadyExists(path)
-        case 8: NotADirectory(path)
-        case 9: DirectoryNotEmpty(path)
-        case _: Other(path, host_error_text())
+        case 7: AlreadyExists(name)
+        case 8: NotADirectory(name)
+        case 9: DirectoryNotEmpty(name)
+        case 10: Closed(name)
+        case _: Other(name, host_error_text())
+
+
+# Ok(()) where the host's last call worked, and its failure otherwise.
+def done(name: String, operation: String) -> Result((), FsError):
+    if host_error() == 0 then Ok(()) else Error(failure(name, operation))
+
+
+# Ok(value) where the host's last call worked, and its failure otherwise.
+def answer(value: a, name: String, operation: String) -> Result(a, FsError):
+    if host_error() == 0 then Ok(value) else Error(failure(name, operation))
+
+
+# Whether an action worked: the easy form of every `_result` action.
+def worked(outcome: Result(a, FsError)) -> Bool:
+    match outcome:
+        case Ok(_): true
+        case Error(_): false
+
+
+# The value, or the default: the easy form of every `_result` read.
+def or_default(outcome: Result(a, FsError), default: a) -> a:
+    match outcome:
+        case Ok(value): value
+        case Error(_): default
 
 
 ## An `FsError` in words, naming the path.
@@ -80,22 +139,41 @@ def failure(path: String, operation: String) -> FsError:
 ## ```
 public def message(problem: FsError) -> String:
     match problem:
-        case NotFound(path): "no such file: " + path
-        case PermissionDenied(path): "not allowed: " + path
-        case AlreadyExists(path): "already exists: " + path
-        case NotADirectory(path): "a part of the path is not a directory: " + path
-        case IsADirectory(path): "a directory, not a file: " + path
-        case DirectoryNotEmpty(path): "the directory is not empty: " + path
-        case InvalidUtf8(path): "not UTF-8 text: " + path
+        case NotFound(name): "no such file: " + name
+        case PermissionDenied(name): "not allowed: " + name
+        case AlreadyExists(name): "already exists: " + name
+        case NotADirectory(name): "not a directory: " + name
+        case IsADirectory(name): "a directory, not a file: " + name
+        case DirectoryNotEmpty(name): "the directory is not empty: " + name
+        case InvalidUtf8(name): "not UTF-8 text: " + name
+        case Closed(name): "the file is closed: " + name
         case Unsupported(operation): "fs." + operation + ": there is no filesystem here"
-        case Other(path, words): path + ": " + words
+        case Other(name, words): name + ": " + words
 
 
-## Reads the whole file at `path` as text, saying why where it cannot.
+# What host_stat answers.
+def nothing_kind() -> Int:
+    -1
+
+
+def file_kind() -> Int:
+    1
+
+
+def dir_kind() -> Int:
+    2
+
+
+def link_kind() -> Int:
+    3
+
+
+# topic: Whole files
+
+## Reads the whole file `name` as text, saying why where it cannot.
 ##
 ## # Parameters
-## - `path`: the file, relative to the directory the program runs in, or
-##   absolute.
+## - `name`: the file's path.
 ##
 ## # Returns
 ## `Ok(text)`, or `Error` with the `FsError` saying why: `NotFound`,
@@ -110,22 +188,21 @@ public def message(problem: FsError) -> String:
 ## ```stdout
 ## Error(NotFound("no-such-file.txt"))
 ## ```
-public def read_text_result(path: String) -> Result(String, FsError):
-    text = host_read(path)
-    if host_error() == 0 then Ok(text) else Error(failure(path, "read_text"))
+public def read_text_result(name: String) -> Result(String, FsError):
+    contents = host_read(name)
+    answer(contents, name, "read_text")
 
 
-## Reads the whole file at `path` as text.
+## Reads the whole file `name` as text.
 ##
 ## # Parameters
-## - `path`: the file, relative to the directory the program runs in, or
-##   absolute.
+## - `name`: the file's path.
 ## - `default`: what to answer where the file cannot be read -- it is
 ##   not there, the host will not allow it, it is not UTF-8 text; `""`
 ##   by default. `read_text_result` says which.
 ##
 ## # Returns
-## The file's contents, or `default`.
+## The file's contents, line ends and all, or `default`.
 ##
 ## # Examples
 ## ```pyking norun
@@ -140,18 +217,63 @@ public def read_text_result(path: String) -> Result(String, FsError):
 ##
 ## (no notes)
 ## ```
-public def read_text(path: String, default: String = "") -> String:
-    match read_text_result(path):
-        case Ok(text): text
-        case Error(_): default
+public def read_text(name: String, default: String = "") -> String:
+    or_default(read_text_result(name), default)
 
 
-## Writes `text` to the file at `path`, replacing what it held and
-## making it where it is missing, saying why where it cannot.
+## Reads the file `name` as a list of lines, saying why where it cannot.
 ##
 ## # Parameters
-## - `path`: the file, relative to the directory the program runs in, or
-##   absolute.
+## - `name`: the file's path.
+##
+## # Returns
+## `Ok(lines)`, split as `text.lines` splits -- without their line ends,
+## a carriage return and a newline counting as one -- or `Error` with
+## the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("list.txt", "milk\r\neggs\n")
+## print(fs.read_lines_result("list.txt"))
+## ```
+## ```stdout
+## Ok(["milk", "eggs"])
+## ```
+public def read_lines_result(name: String) -> Result([String], FsError):
+    Ok(strings.lines(read_text_result(name)?))
+
+
+## Reads the file `name` as a list of lines.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `default`: what to answer where the file cannot be read; `[]` by
+##   default.
+##
+## # Returns
+## The lines, without their line ends, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("list.txt", "milk\neggs\n")
+## for line in fs.read_lines("list.txt"):
+##     print("-", line)
+## ```
+## ```stdout
+## - milk
+## - eggs
+## ```
+public def read_lines(name: String, default: [String] = []) -> [String]:
+    or_default(read_lines_result(name), default)
+
+
+## Writes `text` to the file `name`, replacing what it held and making
+## it where it is missing, saying why where it cannot.
+##
+## # Parameters
+## - `name`: the file's path.
 ## - `text`: the new contents.
 ##
 ## # Returns
@@ -165,17 +287,17 @@ public def read_text(path: String, default: String = "") -> String:
 ## ```stdout
 ## Ok(())
 ## ```
-public def write_text_result(path: String, text: String) -> Result((), FsError):
-    host_write(path, text)
-    if host_error() == 0 then Ok(()) else Error(failure(path, "write_text"))
+public def write_text_result(name: String, text: String) -> Result((), FsError):
+    host_write(name, text)
+    done(name, "write_text")
 
 
-## Writes `text` to the file at `path`, replacing what it held and
-## making it where it is missing.
+## Writes `text` to the file `name`, replacing what it held and making
+## it where it is missing. The text is written as UTF-8, exactly: no
+## line end is changed or added.
 ##
 ## # Parameters
-## - `path`: the file, relative to the directory the program runs in, or
-##   absolute.
+## - `name`: the file's path.
 ## - `text`: the new contents.
 ##
 ## # Returns
@@ -191,7 +313,2656 @@ public def write_text_result(path: String, text: String) -> Result((), FsError):
 ## ```stdout
 ## hello
 ## ```
-public def write_text(path: String, text: String) -> Bool:
-    match write_text_result(path, text):
-        case Ok(_): true
-        case Error(_): false
+public def write_text(name: String, text: String) -> Bool:
+    worked(write_text_result(name, text))
+
+
+# The lines as one text, each followed by a newline.
+def joined(lines: [String]) -> String:
+    if lines == [] then "" else strings.join(lines, "\n") + "\n"
+
+
+## Writes `lines` to the file `name`, each followed by a newline,
+## replacing what it held, saying why where it cannot.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `lines`: the new contents, a line each.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.write_lines_result("list.txt", ["milk", "eggs"]))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def write_lines_result(name: String, lines: [String]) -> Result((), FsError):
+    write_text_result(name, joined(lines))
+
+
+## Writes `lines` to the file `name`, each followed by a newline,
+## replacing what it held and making it where it is missing.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `lines`: the new contents, a line each.
+##
+## # Returns
+## `true` where it was written, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_lines("list.txt", ["milk", "eggs"])
+## print(fs.read_text("list.txt"))
+## ```
+## ```stdout
+## milk
+## eggs
+##
+## ```
+public def write_lines(name: String, lines: [String]) -> Bool:
+    worked(write_lines_result(name, lines))
+
+
+## Adds `text` to the end of the file `name`, making it where it is
+## missing, saying why where it cannot.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `text`: what to add.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.append_text_result("log.txt", "started\n"))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def append_text_result(name: String, text: String) -> Result((), FsError):
+    host_append(name, text)
+    done(name, "append_text")
+
+
+## Adds `text` to the end of the file `name`, making it where it is
+## missing.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `text`: what to add.
+##
+## # Returns
+## `true` where it was added, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("log.txt", "one\n")
+## fs.append_text("log.txt", "two\n")
+## print(fs.read_text("log.txt"))
+## ```
+## ```stdout
+## one
+## two
+##
+## ```
+public def append_text(name: String, text: String) -> Bool:
+    worked(append_text_result(name, text))
+
+
+## Makes the file `name` holding `text`, only where nothing is there
+## yet, saying why where it cannot. Two programs that try at once
+## cannot both succeed, so it is the safe way to claim a name.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `text`: its contents.
+##
+## # Returns
+## `Ok(())`, or `Error`: `AlreadyExists` where something is there, and
+## then nothing is written.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_new_result("lock", "mine"))
+## print(fs.create_new_result("lock", "yours"))
+## ```
+## ```stdout
+## Ok(())
+## Error(AlreadyExists("lock"))
+## ```
+public def create_new_result(name: String, text: String) -> Result((), FsError):
+    host_create_new(name, text)
+    done(name, "create_new")
+
+
+## Makes the file `name` holding `text`, only where nothing is there
+## yet.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `text`: its contents.
+##
+## # Returns
+## `true` where it made the file, `false` where something was there
+## already, or it could not be made.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_new("lock", "mine"), fs.create_new("lock", "yours"))
+## print(fs.read_text("lock"))
+## ```
+## ```stdout
+## true false
+## mine
+## ```
+public def create_new(name: String, text: String) -> Bool:
+    worked(create_new_result(name, text))
+
+
+# topic: What is there
+
+## Tells whether `name` is a file, or a symbolic link to one.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `true` for a file, `false` for a directory or where nothing is
+## there.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## print(fs.is_file("a.txt"), fs.is_file("."), fs.is_file("nothing"))
+## ```
+## ```stdout
+## true false false
+## ```
+public def is_file(name: String) -> Bool:
+    host_stat(name, true) == file_kind()
+
+
+## Tells whether `name` is a directory, or a symbolic link to one.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `true` for a directory, `false` for a file or where nothing is
+## there.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.is_dir("."), fs.is_dir("nothing"))
+## ```
+## ```stdout
+## true false
+## ```
+public def is_dir(name: String) -> Bool:
+    host_stat(name, true) == dir_kind()
+
+
+## Tells whether `name` is a symbolic link, whatever it leads to.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `true` for a symbolic link, even one leading nowhere; `false`
+## otherwise.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## fs.symlink("a.txt", "b.txt")
+## print(fs.is_symlink("b.txt"), fs.is_symlink("a.txt"))
+## ```
+## ```stdout
+## true false
+## ```
+public def is_symlink(name: String) -> Bool:
+    host_stat(name, false) == link_kind()
+
+
+## What is known about a file or a directory.
+##
+## # Parameters
+## - `is_file`, `is_dir`: whether it is a file or a directory (or a
+##   symbolic link to one).
+## - `is_symlink`: whether the path itself is a symbolic link.
+## - `size`: its size in bytes; 0 for a directory. Promised up to 2 GiB,
+##   since an `Int` holds at least 32 bits.
+## - `modified`: when it last changed, in whole seconds since 1970, as
+##   `time.instant` counts.
+## - `readonly`: whether nobody may write to it.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hello")
+## match fs.metadata("a.txt"):
+##     case Some(m): print(m.is_file, m.is_dir, m.size, m.readonly)
+##     case None: print("nothing there")
+## ```
+## ```stdout
+## true false 5 false
+## ```
+public struct Metadata(is_file: Bool, is_dir: Bool, is_symlink: Bool, size: Int, modified: Int, readonly: Bool)
+
+
+## What is known about `name`, saying why where nothing can be.
+##
+## # Parameters
+## - `name`: the path. A symbolic link is followed, and `is_symlink`
+##   says it was one.
+##
+## # Returns
+## `Ok(Metadata(...))`, or `Error` with the `FsError` saying why:
+## `NotFound` where nothing is there.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.metadata_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def metadata_result(name: String) -> Result(Metadata, FsError):
+    link = host_stat(name, false) == link_kind()
+    kind = host_stat(name, true)
+    if kind == nothing_kind():
+        Error(failure(name, "metadata"))
+    else:
+        Ok(Metadata(kind == file_kind(), kind == dir_kind(), link, host_size(), host_modified(), host_readonly()))
+
+
+## What is known about `name`.
+##
+## # Parameters
+## - `name`: the path. A symbolic link is followed.
+##
+## # Returns
+## `Some(Metadata(...))`, or `None` where nothing is there;
+## `metadata_result` says why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hello")
+## print(fs.metadata("a.txt") != None, fs.metadata("nothing"))
+## ```
+## ```stdout
+## true None
+## ```
+public def metadata(name: String) -> Option(Metadata):
+    match metadata_result(name):
+        case Ok(found): Some(found)
+        case Error(_): None
+
+
+## The size of the file `name` in bytes.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `default`: what to answer where nothing is there; 0 by default.
+##
+## # Returns
+## Its size, 0 for a directory, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hello")
+## print(fs.size("a.txt"), fs.size("nothing", -1))
+## ```
+## ```stdout
+## 5 -1
+## ```
+public def size(name: String, default: Int = 0) -> Int:
+    match metadata_result(name):
+        case Ok(found): found.size
+        case Error(_): default
+
+
+## When `name` last changed, in whole seconds since 1970.
+##
+## # Parameters
+## - `name`: the path.
+## - `default`: what to answer where nothing is there; 0 by default.
+##
+## # Returns
+## The time, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hello")
+## print(fs.modified("a.txt") > 0, fs.modified("nothing"))
+## ```
+## ```stdout
+## true 0
+## ```
+public def modified(name: String, default: Int = 0) -> Int:
+    match metadata_result(name):
+        case Ok(found): found.modified
+        case Error(_): default
+
+
+## Makes `name` read-only, or writable again, saying why where it
+## cannot. Read-only takes away the permission to write from everybody;
+## writable gives it back to the owner.
+##
+## # Parameters
+## - `name`: the path.
+## - `flag`: `true` to make it read-only, `false` to make it writable.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "keep")
+## print(fs.set_readonly_result("a.txt", true))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def set_readonly_result(name: String, flag: Bool) -> Result((), FsError):
+    host_set_readonly(name, flag)
+    done(name, "set_readonly")
+
+
+## Makes `name` read-only, or writable again.
+##
+## # Parameters
+## - `name`: the path.
+## - `flag`: `true` to make it read-only, `false` to make it writable.
+##
+## # Returns
+## `true` where it was changed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "keep")
+## fs.set_readonly("a.txt", true)
+## print(fs.write_text("a.txt", "lost"), fs.read_text("a.txt"))
+## fs.set_readonly("a.txt", false)
+## ```
+## ```stdout
+## false keep
+## ```
+public def set_readonly(name: String, flag: Bool) -> Bool:
+    worked(set_readonly_result(name, flag))
+
+
+## `name` as an absolute path, with every symbolic link, `.` and `..`
+## resolved, saying why where it cannot be. Something must be there.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `Ok(path)`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.canonical_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def canonical_result(name: String) -> Result(String, FsError):
+    found = host_canonical(name)
+    answer(found, name, "canonical")
+
+
+## `name` as an absolute path, with every symbolic link, `.` and `..`
+## resolved. Something must be there.
+##
+## # Parameters
+## - `name`: the path.
+## - `default`: what to answer where nothing is there; `""` by default.
+##   `fs.canonical(p, p)` answers the path itself instead.
+##
+## # Returns
+## The absolute path, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## import sys
+## print(fs.canonical(".") == sys.current_dir(), fs.canonical("nothing", "?"))
+## ```
+## ```stdout
+## true ?
+## ```
+public def canonical(name: String, default: String = "") -> String:
+    or_default(canonical_result(name), default)
+
+
+## Makes `link` a symbolic link leading to `target`, saying why where it
+## cannot. On Windows this needs a right most users do not have.
+##
+## # Parameters
+## - `target`: what the link leads to, written into it as it is: a
+##   relative one is relative to the link's directory.
+## - `link`: the link's path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## print(fs.symlink_result("a.txt", "b.txt"))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def symlink_result(target: String, link: String) -> Result((), FsError):
+    host_symlink(target, link)
+    done(link, "symlink")
+
+
+## Makes `link` a symbolic link leading to `target`.
+##
+## # Parameters
+## - `target`: what the link leads to.
+## - `link`: the link's path.
+##
+## # Returns
+## `true` where it was made, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hello")
+## fs.symlink("a.txt", "b.txt")
+## print(fs.read_text("b.txt"))
+## ```
+## ```stdout
+## hello
+## ```
+public def symlink(target: String, link: String) -> Bool:
+    worked(symlink_result(target, link))
+
+
+## What the symbolic link `name` leads to, saying why where it cannot
+## say.
+##
+## # Parameters
+## - `name`: the link's path.
+##
+## # Returns
+## `Ok(target)`, as written in the link, or `Error`: `NotFound`, or
+## `Other` where `name` is not a symbolic link.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## print(fs.read_link_result("a.txt"))
+## ```
+## ```stdout
+## Error(Other("a.txt", "not a symbolic link"))
+## ```
+public def read_link_result(name: String) -> Result(String, FsError):
+    kind = host_stat(name, false)
+    if kind == nothing_kind():
+        Error(failure(name, "read_link"))
+    else if kind != link_kind():
+        Error(Other(name, "not a symbolic link"))
+    else:
+        target = host_read_link(name)
+        answer(target, name, "read_link")
+
+
+## What the symbolic link `name` leads to.
+##
+## # Parameters
+## - `name`: the link's path.
+## - `default`: what to answer where it is not a link; `""` by default.
+##
+## # Returns
+## The target, as written in the link, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## fs.symlink("a.txt", "b.txt")
+## print(fs.read_link("b.txt"))
+## ```
+## ```stdout
+## a.txt
+## ```
+public def read_link(name: String, default: String = "") -> String:
+    or_default(read_link_result(name), default)
+
+
+# topic: Directories
+
+# The entries of the directory `name`, as the host gives them.
+def entries(name: String) -> Result([String], FsError):
+    count = host_list(name)
+    if count < 0:
+        Error(failure(name, "list_dir"))
+    else:
+        Ok([host_entry(i) for i in range(count)])
+
+
+## The names of what is in the directory `name`, saying why where it
+## cannot be read.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(names)`, without `.` and `..`, sorted, or `Error` with the
+## `FsError` saying why: `NotFound`, `NotADirectory`, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.list_dir_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def list_dir_result(name: String) -> Result([String], FsError):
+    Ok(list.sort(entries(name)?))
+
+
+## The names of what is in the directory `name`, sorted, so that a
+## program lists alike on every system.
+##
+## # Parameters
+## - `name`: the directory's path.
+## - `default`: what to answer where it cannot be read; `[]` by default.
+##
+## # Returns
+## The names, without `.` and `..` and without the directory in front,
+## or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## fs.write_text("box/b.txt", "")
+## fs.write_text("box/a.txt", "")
+## print(fs.list_dir("box"))
+## ```
+## ```stdout
+## ["a.txt", "b.txt"]
+## ```
+public def list_dir(name: String, default: [String] = []) -> [String]:
+    or_default(list_dir_result(name), default)
+
+
+## The paths of what is in the directory `name`, saying why where it
+## cannot be read.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(paths)`: each name `list_dir_result` answers, joined to `name`
+## with `fs.path.join`; or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## fs.write_text("box/a.txt", "")
+## print(fs.list_paths_result("box"))
+## ```
+## ```stdout
+## Ok(["box/a.txt"])
+## ```
+public def list_paths_result(name: String) -> Result([String], FsError):
+    names = list_dir_result(name)?
+    Ok([path.join(name, entry) for entry in names])
+
+
+## The paths of what is in the directory `name`, sorted.
+##
+## # Parameters
+## - `name`: the directory's path.
+## - `default`: what to answer where it cannot be read; `[]` by default.
+##
+## # Returns
+## Each name in it, joined to `name`, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## fs.write_text("box/a.txt", "")
+## for p in fs.list_paths("box"):
+##     print(p, fs.size(p))
+## ```
+## ```stdout
+## box/a.txt 0
+## ```
+public def list_paths(name: String, default: [String] = []) -> [String]:
+    or_default(list_paths_result(name), default)
+
+
+# The walk itself: `todo` is what is still to visit, in order, and
+# `found` what has been, newest first. A directory's entries go in front
+# of what is left, so the walk is depth-first. A tail call, so a tree of
+# any size is walked in constant stack on every target.
+def walk_from(todo: [String], found: [String]) -> Result([String], FsError):
+    match todo:
+        case []:
+            Ok(list.reverse(found))
+        case [next, ..rest]:
+            if host_stat(next, false) == dir_kind():
+                match list_paths_result(next):
+                    case Ok(inside): walk_from(inside + rest, [next] + found)
+                    case Error(problem): Error(problem)
+            else:
+                walk_from(rest, [next] + found)
+
+
+## Every file and directory below the directory `name`, saying why
+## where part of it cannot be read.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(paths)`, each joined to `name`, depth-first: a directory, then
+## what is in it, each directory's entries sorted. A symbolic link to a
+## directory is listed, but not walked into. `Error` with the `FsError`
+## saying why where a directory cannot be read.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.walk_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def walk_result(name: String) -> Result([String], FsError):
+    walk_from(list_paths_result(name)?, [])
+
+
+## Every file and directory below the directory `name`, depth-first and
+## sorted.
+##
+## # Parameters
+## - `name`: the directory's path.
+## - `default`: what to answer where it cannot be read; `[]` by default.
+##
+## # Returns
+## The paths, each joined to `name`, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir_all("top/inner")
+## fs.write_text("top/inner/deep.txt", "")
+## fs.write_text("top/a.txt", "")
+## for p in fs.walk("top"):
+##     print(p)
+## ```
+## ```stdout
+## top/a.txt
+## top/inner
+## top/inner/deep.txt
+## ```
+public def walk(name: String, default: [String] = []) -> [String]:
+    or_default(walk_result(name), default)
+
+
+# What is left of `name` after its first separator, or None where it
+# has none.
+def after_dir(name: [Char]) -> Option([Char]):
+    match name:
+        case []: None
+        case [c, ..rest]: if c == '/' then Some(rest) else after_dir(rest)
+
+
+# Whether all of `name` matches all of `pattern`: `?` is any one
+# character but a separator, `*` any run of them, `**/` any run of
+# whole directories, `**` at the end anything at all, and `[...]` one
+# character of a set.
+def matches(pattern: [Char], name: [Char]) -> Bool:
+    match pattern:
+        case []:
+            name == []
+        case ['*', '*', '/', ..rest]:
+            if matches(rest, name):
+                true
+            else:
+                match after_dir(name):
+                    case Some(more): matches(pattern, more)
+                    case None: false
+        case ['*', '*']:
+            true
+        case ['*', ..rest]:
+            match name:
+                case []: matches(rest, name)
+                case [c, ..more]: matches(rest, name) or (c != '/' and matches(pattern, more))
+        case ['?', ..rest]:
+            match name:
+                case []: false
+                case [c, ..more]: c != '/' and matches(rest, more)
+        case ['[', ..rest]:
+            match name:
+                case []: false
+                case [c, ..more]:
+                    (inside, after) = list.span(lam k. k != ']', rest)
+                    after != [] and c != '/' and in_set(inside, c) and matches(list.drop(1, after), more)
+        case [p, ..rest]:
+            match name:
+                case []: false
+                case [c, ..more]: p == c and matches(rest, more)
+
+
+# Whether `c` is in the set written between `[` and `]`: characters and
+# ranges `a-z`, the whole negated by a leading `!`.
+def in_set(set: [Char], c: Char) -> Bool:
+    match set:
+        case ['!', ..rest]: not in_ranges(rest, c)
+        case _: in_ranges(set, c)
+
+
+def in_ranges(set: [Char], c: Char) -> Bool:
+    match set:
+        case []: false
+        case [low, '-', high, ..rest]: (c >= low and c <= high) or in_ranges(rest, c)
+        case [k, ..rest]: k == c or in_ranges(rest, c)
+
+
+# The directory a glob is walked from: the part of the pattern before
+# its first wildcard, up to a separator.
+def glob_base(pattern: String) -> String:
+    parts = strings.split(pattern, "/")
+    fixed = list.take_while(lam part. not (strings.contains(part, "*") or strings.contains(part, "?") or strings.contains(part, "[")), parts)
+    if len(fixed) == len(parts) then pattern else strings.join(fixed, "/")
+
+
+## The paths that match `pattern`, sorted: `*` stands for any run of
+## characters in a name, `?` for one, `[abc]` and `[a-z]` for one of a
+## set (`[!abc]` for one not in it), and `**` for any number of
+## directories. Separators are written `/`.
+##
+## # Parameters
+## - `pattern`: the pattern, such as `src/**/*.pyk` or `*.txt`.
+##
+## # Returns
+## The paths that match, as `walk` writes them, sorted; `[]` where none
+## does. Finding nothing is no failure, so there is no `glob_result`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir_all("notes/old")
+## fs.write_text("notes/a.txt", "")
+## fs.write_text("notes/b.md", "")
+## fs.write_text("notes/old/c.txt", "")
+## print(fs.glob("notes/*.txt"))
+## print(fs.glob("notes/**/*.txt"))
+## ```
+## ```stdout
+## ["notes/a.txt"]
+## ["notes/a.txt", "notes/old/c.txt"]
+## ```
+public def glob(pattern: String) -> [String]:
+    base = glob_base(pattern)
+    wanted = strings.chars(pattern)
+    if base == pattern:
+        if host_stat(pattern, false) != nothing_kind() then [pattern] else []
+    else:
+        root = if base == "" then "." else base
+        candidates = walk(root)
+        named = if base == "" then [strings.slice(p, 2, strings.length(p)) for p in candidates] else candidates
+        list.sort(filter(lam p. matches(wanted, strings.chars(p)), named))
+
+
+## Makes the directory `name`, saying why where it cannot. Its parent
+## must exist; `create_dir_all` makes the parents too.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(())`, or `Error`: `AlreadyExists`, `NotFound` where the parent
+## is missing, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_dir_result("box"))
+## print(fs.create_dir_result("box"))
+## ```
+## ```stdout
+## Ok(())
+## Error(AlreadyExists("box"))
+## ```
+public def create_dir_result(name: String) -> Result((), FsError):
+    host_create_dir(name)
+    done(name, "create_dir")
+
+
+## Makes the directory `name`, whose parent must exist.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `true` where it was made, `false` where it could not be, or was
+## there already.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_dir("box"), fs.is_dir("box"))
+## ```
+## ```stdout
+## true true
+## ```
+public def create_dir(name: String) -> Bool:
+    worked(create_dir_result(name))
+
+
+## Makes the directory `name` and every missing directory above it,
+## saying why where it cannot. A directory that is there already is no
+## failure.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(())`, or `Error`: `AlreadyExists` where a file is there, and the
+## rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_dir_all_result("a/b/c"), fs.create_dir_all_result("a/b"))
+## ```
+## ```stdout
+## Ok(()) Ok(())
+## ```
+public def create_dir_all_result(name: String) -> Result((), FsError):
+    kind = host_stat(name, true)
+    if kind == dir_kind():
+        return Ok(())
+    if kind != nothing_kind():
+        return Error(AlreadyExists(name))
+    match path.parent(name):
+        case Some(above):
+            if above != "":
+                create_dir_all_result(above)?
+        case None:
+            ()
+    host_create_dir(name)
+    if host_error() == 0:
+        Ok(())
+    else:
+        problem = failure(name, "create_dir_all")
+        if host_stat(name, true) == dir_kind() then Ok(()) else Error(problem)
+
+
+## Makes the directory `name` and every missing directory above it.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `true` where it is there afterwards, `false` where it could not be
+## made.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.create_dir_all("a/b/c"), fs.list_dir("a"))
+## ```
+## ```stdout
+## true ["b"]
+## ```
+public def create_dir_all(name: String) -> Bool:
+    worked(create_dir_all_result(name))
+
+
+## Removes the file `name`, saying why where it cannot. A symbolic link
+## is removed, not what it leads to.
+##
+## # Parameters
+## - `name`: the file's path.
+##
+## # Returns
+## `Ok(())`, or `Error`: `NotFound`, `IsADirectory`, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.remove_file_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def remove_file_result(name: String) -> Result((), FsError):
+    if host_stat(name, false) == dir_kind():
+        return Error(IsADirectory(name))
+    host_remove_file(name)
+    done(name, "remove_file")
+
+
+## Removes the file `name`.
+##
+## # Parameters
+## - `name`: the file's path.
+##
+## # Returns
+## `true` where it was removed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "")
+## print(fs.remove_file("a.txt"), fs.exists("a.txt"))
+## ```
+## ```stdout
+## true false
+## ```
+public def remove_file(name: String) -> Bool:
+    worked(remove_file_result(name))
+
+
+## Removes the empty directory `name`, saying why where it cannot.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(())`, or `Error`: `NotFound`, `NotADirectory`,
+## `DirectoryNotEmpty`, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## fs.write_text("box/a.txt", "")
+## print(fs.remove_dir_result("box"))
+## ```
+## ```stdout
+## Error(DirectoryNotEmpty("box"))
+## ```
+public def remove_dir_result(name: String) -> Result((), FsError):
+    kind = host_stat(name, false)
+    if kind == nothing_kind():
+        return Error(failure(name, "remove_dir"))
+    if kind != dir_kind():
+        return Error(NotADirectory(name))
+    if host_list(name) > 0:
+        return Error(DirectoryNotEmpty(name))
+    host_remove_dir(name)
+    done(name, "remove_dir")
+
+
+## Removes the empty directory `name`.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `true` where it was removed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## print(fs.remove_dir("box"), fs.is_dir("box"))
+## ```
+## ```stdout
+## true false
+## ```
+public def remove_dir(name: String) -> Bool:
+    worked(remove_dir_result(name))
+
+
+# Removes each of `inside`, a tree where it is a directory.
+def remove_each(inside: [String]) -> Result((), FsError):
+    match inside:
+        case []:
+            Ok(())
+        case [next, ..rest]:
+            if host_stat(next, false) == dir_kind():
+                remove_dir_all_result(next)?
+            else:
+                remove_file_result(next)?
+            remove_each(rest)
+
+
+## Removes the directory `name` and everything in it, saying why where
+## it cannot. A symbolic link inside is removed, not followed.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `Ok(())`, or `Error`: `NotFound`, `NotADirectory`, and the rest. A
+## failure part way leaves what was not yet removed.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir_all("top/inner")
+## fs.write_text("top/inner/a.txt", "")
+## print(fs.remove_dir_all_result("top"), fs.is_dir("top"))
+## ```
+## ```stdout
+## Ok(()) false
+## ```
+public def remove_dir_all_result(name: String) -> Result((), FsError):
+    kind = host_stat(name, false)
+    if kind == nothing_kind():
+        return Error(failure(name, "remove_dir_all"))
+    if kind != dir_kind():
+        return Error(NotADirectory(name))
+    remove_each(list_paths_result(name)?)?
+    remove_dir_result(name)
+
+
+## Removes the directory `name` and everything in it.
+##
+## # Parameters
+## - `name`: the directory's path.
+##
+## # Returns
+## `true` where all of it was removed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir_all("top/inner")
+## print(fs.remove_dir_all("top"), fs.is_dir("top"))
+## ```
+## ```stdout
+## true false
+## ```
+public def remove_dir_all(name: String) -> Bool:
+    worked(remove_dir_all_result(name))
+
+
+## Removes `name`, a file or an empty directory, whichever it is, saying
+## why where it cannot.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.remove_result("nothing"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def remove_result(name: String) -> Result((), FsError):
+    if host_stat(name, false) == dir_kind() then remove_dir_result(name) else remove_file_result(name)
+
+
+## Removes `name`, a file or an empty directory, whichever it is.
+##
+## # Parameters
+## - `name`: the path.
+##
+## # Returns
+## `true` where it was removed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## fs.write_text("a.txt", "")
+## print(fs.remove("box"), fs.remove("a.txt"), fs.remove("a.txt"))
+## ```
+## ```stdout
+## true true false
+## ```
+public def remove(name: String) -> Bool:
+    worked(remove_result(name))
+
+
+## Renames `source` to `dest`, saying why where it cannot. A file at
+## `dest` is replaced. Both must be on one filesystem; `move` also
+## crosses from one to another.
+##
+## # Parameters
+## - `source`: what to rename.
+## - `dest`: its new path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.rename_result("nothing", "something"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def rename_result(source: String, dest: String) -> Result((), FsError):
+    host_rename(source, dest)
+    done(source, "rename")
+
+
+## Renames `source` to `dest`, replacing a file there.
+##
+## # Parameters
+## - `source`: what to rename.
+## - `dest`: its new path.
+##
+## # Returns
+## `true` where it was renamed, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("old.txt", "hi")
+## print(fs.rename("old.txt", "new.txt"), fs.read_text("new.txt"))
+## ```
+## ```stdout
+## true hi
+## ```
+public def rename(source: String, dest: String) -> Bool:
+    worked(rename_result(source, dest))
+
+
+## Moves `source` to `dest`, saying why where it cannot: renamed where
+## both are on one filesystem, and copied and then removed where they
+## are not.
+##
+## # Parameters
+## - `source`: a file or a directory.
+## - `dest`: its new path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hi")
+## print(fs.move_result("a.txt", "b.txt"), fs.read_text("b.txt"))
+## ```
+## ```stdout
+## Ok(()) hi
+## ```
+public def move_result(source: String, dest: String) -> Result((), FsError):
+    host_rename(source, dest)
+    if host_error() != 12:
+        return done(source, "move")
+    if host_stat(source, false) == dir_kind():
+        copy_dir_all_result(source, dest)?
+        remove_dir_all_result(source)
+    else:
+        copy_file_result(source, dest)?
+        remove_file_result(source)
+
+
+## Moves `source` to `dest`, renaming it or, across filesystems,
+## copying it and removing the original.
+##
+## # Parameters
+## - `source`: a file or a directory.
+## - `dest`: its new path.
+##
+## # Returns
+## `true` where it was moved, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir("box")
+## print(fs.move("box", "crate"), fs.is_dir("crate"), fs.is_dir("box"))
+## ```
+## ```stdout
+## true true false
+## ```
+public def move(source: String, dest: String) -> Bool:
+    worked(move_result(source, dest))
+
+
+## Copies the contents of the file `source` to `dest`, replacing what
+## it held, saying why where it cannot.
+##
+## # Parameters
+## - `source`: the file to copy.
+## - `dest`: the copy's path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why, naming the one of
+## the two it happened at.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.copy_file_result("nothing", "copy.txt"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def copy_file_result(source: String, dest: String) -> Result((), FsError):
+    kind = host_stat(source, true)
+    if kind == nothing_kind():
+        return Error(failure(source, "copy_file"))
+    if kind == dir_kind():
+        return Error(IsADirectory(source))
+    match host_copy_file(source, dest):
+        case 0: Ok(())
+        case 1: Error(failure(source, "copy_file"))
+        case _: Error(failure(dest, "copy_file"))
+
+
+## Copies the contents of the file `source` to `dest`, replacing what
+## it held.
+##
+## # Parameters
+## - `source`: the file to copy.
+## - `dest`: the copy's path.
+##
+## # Returns
+## `true` where it was copied, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "hi")
+## print(fs.copy_file("a.txt", "b.txt"), fs.read_text("b.txt"))
+## ```
+## ```stdout
+## true hi
+## ```
+public def copy_file(source: String, dest: String) -> Bool:
+    worked(copy_file_result(source, dest))
+
+
+# Copies each of the names in the directory `source` to `dest`.
+def copy_each(names: [String], source: String, dest: String) -> Result((), FsError):
+    match names:
+        case []:
+            Ok(())
+        case [next, ..rest]:
+            inside = path.join(source, next)
+            copied = path.join(dest, next)
+            kind = host_stat(inside, false)
+            if kind == dir_kind():
+                copy_dir_all_result(inside, copied)?
+            else if kind == link_kind() and host_stat(inside, true) == dir_kind():
+                symlink_result(host_read_link(inside), copied)?
+            else:
+                copy_file_result(inside, copied)?
+            copy_each(rest, source, dest)
+
+
+## Copies the directory `source` and everything in it to `dest`, which
+## is made where it is missing, saying why where it cannot.
+##
+## # Parameters
+## - `source`: the directory to copy.
+## - `dest`: the copy's path.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why. Files are copied
+## by their contents; a symbolic link to a directory is copied as a
+## link, so a link cannot make the copy go round for ever.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.copy_dir_all_result("nothing", "copy"))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def copy_dir_all_result(source: String, dest: String) -> Result((), FsError):
+    kind = host_stat(source, true)
+    if kind == nothing_kind():
+        return Error(failure(source, "copy_dir_all"))
+    if kind != dir_kind():
+        return Error(NotADirectory(source))
+    create_dir_all_result(dest)?
+    copy_each(list_dir_result(source)?, source, dest)
+
+
+## Copies the directory `source` and everything in it to `dest`.
+##
+## # Parameters
+## - `source`: the directory to copy.
+## - `dest`: the copy's path.
+##
+## # Returns
+## `true` where all of it was copied, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.create_dir_all("site/css")
+## fs.write_text("site/css/main.css", "body {}")
+## print(fs.copy_dir_all("site", "backup"), fs.walk("backup"))
+## ```
+## ```stdout
+## true ["backup/css", "backup/css/main.css"]
+## ```
+public def copy_dir_all(source: String, dest: String) -> Bool:
+    worked(copy_dir_all_result(source, dest))
+
+
+## The system's directory for temporary files, such as `/tmp`.
+##
+## # Returns
+## The directory's path; in a browser `""`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.is_dir(fs.temp_dir()))
+## ```
+## ```stdout
+## true
+## ```
+public def temp_dir() -> String:
+    host_temp_dir()
+
+
+## Makes a new, empty directory in `temp_dir()`, with a name no other
+## file has, saying why where it cannot. The program removes it when it
+## is done, with `remove_dir_all`.
+##
+## # Parameters
+## - `prefix`: what the directory's name starts with.
+##
+## # Returns
+## `Ok(path)`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## match fs.make_temp_dir_result("work-"):
+##     case Ok(dir):
+##         print(fs.is_dir(dir))
+##         fs.remove_dir_all(dir)
+##     case Error(problem): print(fs.message(problem))
+## ```
+## ```stdout
+## true
+## ```
+public def make_temp_dir_result(prefix: String) -> Result(String, FsError):
+    made = host_make_temp(prefix, true)
+    answer(made, prefix, "make_temp_dir")
+
+
+## Makes a new, empty directory in `temp_dir()`, with a name no other
+## file has. The program removes it when it is done.
+##
+## # Parameters
+## - `prefix`: what the directory's name starts with.
+## - `default`: what to answer where it cannot be made; `""` by default.
+##
+## # Returns
+## Its path, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## dir = fs.make_temp_dir("work-")
+## fs.write_text(fs.path.join(dir, "scratch.txt"), "draft")
+## print(fs.list_dir(dir))
+## fs.remove_dir_all(dir)
+## ```
+## ```stdout
+## ["scratch.txt"]
+## ```
+public def make_temp_dir(prefix: String, default: String = "") -> String:
+    or_default(make_temp_dir_result(prefix), default)
+
+
+## Makes a new, empty file in `temp_dir()`, with a name no other file
+## has, saying why where it cannot. The program removes it when it is
+## done.
+##
+## # Parameters
+## - `prefix`: what the file's name starts with.
+##
+## # Returns
+## `Ok(path)`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## match fs.make_temp_file_result("draft-"):
+##     case Ok(file):
+##         print(fs.size(file))
+##         fs.remove_file(file)
+##     case Error(problem): print(fs.message(problem))
+## ```
+## ```stdout
+## 0
+## ```
+public def make_temp_file_result(prefix: String) -> Result(String, FsError):
+    made = host_make_temp(prefix, false)
+    answer(made, prefix, "make_temp_file")
+
+
+## Makes a new, empty file in `temp_dir()`, with a name no other file
+## has. The program removes it when it is done.
+##
+## # Parameters
+## - `prefix`: what the file's name starts with.
+## - `default`: what to answer where it cannot be made; `""` by default.
+##
+## # Returns
+## Its path, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## file = fs.make_temp_file("draft-")
+## fs.write_text(file, "hello")
+## print(fs.read_text(file))
+## fs.remove_file(file)
+## ```
+## ```stdout
+## hello
+## ```
+public def make_temp_file(prefix: String, default: String = "") -> String:
+    or_default(make_temp_file_result(prefix), default)
+
+
+# topic: A line at a time
+
+## A file open for reading, which `with_reader` hands the function it is
+## given. It is closed when that function returns; reading it after
+## that fails with `Closed`.
+##
+## # Parameters
+## - `number`: the host's number for the open file.
+## - `name`: the file's path, which an `FsError` names.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "one\ntwo\n")
+## print(fs.with_reader("a.txt", lam r. r.name, ""))
+## ```
+## ```stdout
+## a.txt
+## ```
+public struct Reader(number: Int, name: String)
+
+
+## A file open for writing, which `with_writer` and `with_appender` hand
+## the function they are given. It is closed when that function
+## returns; writing to it after that fails with `Closed`.
+##
+## # Parameters
+## - `number`: the host's number for the open file.
+## - `name`: the file's path, which an `FsError` names.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer("a.txt", lam w. w.name, ""))
+## ```
+## ```stdout
+## a.txt
+## ```
+public struct Writer(number: Int, name: String)
+
+
+# Opens `name` in `mode` (fs_external.pyk) and hands `f` the number;
+# closes it after, and answers what `f` did, or why it could not open.
+def opened(name: String, mode: Int, operation: String, f: (Int) -> a) -> Result(a, FsError):
+    if mode == 0 and host_stat(name, true) == dir_kind():
+        return Error(IsADirectory(name))
+    number = host_open(name, mode)
+    if number < 0:
+        return Error(failure(name, operation))
+    value = f(number)
+    host_close(number)
+    answer(value, name, operation)
+
+
+## Opens the file `name` for reading, hands `f` a `Reader` of it, and
+## closes it when `f` returns, saying why where it cannot be opened.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to do with it: `read_line`, `read_line_option`,
+##   `read_chars` and `read_rest` read the file a piece at a time.
+##
+## # Returns
+## `Ok` of what `f` answered, or `Error` with the `FsError` saying why
+## the file could not be opened.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "title\nbody\n")
+## print(fs.with_reader_result("a.txt", lam r. fs.read_line(r)))
+## ```
+## ```stdout
+## Ok("title")
+## ```
+public def with_reader_result(name: String, f: (Reader) -> a) -> Result(a, FsError):
+    opened(name, 0, "with_reader", lam number. f(Reader(number, name)))
+
+
+## Opens the file `name` for reading, hands `f` a `Reader` of it, and
+## closes it when `f` returns. Only what `f` reads is read, so a big
+## file's first lines cost no more than a small one's.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to do with it.
+## - `default`: what to answer where the file cannot be opened.
+##
+## # Returns
+## What `f` answered, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("data.csv", "name,age\nAda,36\n")
+## header = fs.with_reader("data.csv", lam r. fs.read_line(r), "")
+## print(header)
+## ```
+## ```stdout
+## name,age
+## ```
+public def with_reader(name: String, f: (Reader) -> a, default: a) -> a:
+    or_default(with_reader_result(name, f), default)
+
+
+## Opens the file `name` for writing, replacing what it held, hands `f`
+## a `Writer` of it, and closes it when `f` returns, saying why where it
+## cannot be opened.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to write: `write`, `write_line` and `flush` write to it.
+##
+## # Returns
+## `Ok` of what `f` answered, or `Error` with the `FsError` saying why
+## the file could not be opened, or written out when it was closed.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer_result("a.txt", lam w. fs.write_line(w, "hello")))
+## print(fs.read_text("a.txt"))
+## ```
+## ```stdout
+## Ok(true)
+## hello
+##
+## ```
+public def with_writer_result(name: String, f: (Writer) -> a) -> Result(a, FsError):
+    opened(name, 1, "with_writer", lam number. f(Writer(number, name)))
+
+
+## Opens the file `name` for writing, replacing what it held, hands `f`
+## a `Writer` of it, and closes it when `f` returns. A program writes
+## its output as it goes, rather than building it whole first.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to write.
+## - `default`: what to answer where the file cannot be opened.
+##
+## # Returns
+## What `f` answered, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## def squares(w: fs.Writer):
+##     for i in range(1, 4):
+##         fs.write_line(w, string(i * i))
+## fs.with_writer("squares.txt", squares, ())
+## print(fs.read_lines("squares.txt"))
+## ```
+## ```stdout
+## ["1", "4", "9"]
+## ```
+public def with_writer(name: String, f: (Writer) -> a, default: a) -> a:
+    or_default(with_writer_result(name, f), default)
+
+
+## Opens the file `name` for adding to its end, making it where it is
+## missing, hands `f` a `Writer` of it, and closes it when `f` returns,
+## saying why where it cannot be opened.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to write.
+##
+## # Returns
+## `Ok` of what `f` answered, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_appender_result("log.txt", lam w. fs.write_line(w, "started")))
+## ```
+## ```stdout
+## Ok(true)
+## ```
+public def with_appender_result(name: String, f: (Writer) -> a) -> Result(a, FsError):
+    opened(name, 2, "with_appender", lam number. f(Writer(number, name)))
+
+
+## Opens the file `name` for adding to its end, making it where it is
+## missing, hands `f` a `Writer` of it, and closes it when `f` returns.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to write.
+## - `default`: what to answer where the file cannot be opened.
+##
+## # Returns
+## What `f` answered, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.with_appender("log.txt", lam w. fs.write_line(w, "one"), false)
+## fs.with_appender("log.txt", lam w. fs.write_line(w, "two"), false)
+## print(fs.read_lines("log.txt"))
+## ```
+## ```stdout
+## ["one", "two"]
+## ```
+public def with_appender(name: String, f: (Writer) -> a, default: a) -> a:
+    or_default(with_appender_result(name, f), default)
+
+
+## The next line `r` holds, saying why where it cannot be read.
+##
+## # Parameters
+## - `r`: the reader.
+##
+## # Returns
+## `Ok(Some(line))`, without its line end; `Ok(None)` at the end of the
+## file; or `Error` with the `FsError` saying why: `InvalidUtf8`,
+## `Closed` after `with_reader` has returned, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "only\n")
+## print(fs.with_reader("a.txt", lam r. [fs.read_line_result(r), fs.read_line_result(r)], []))
+## ```
+## ```stdout
+## [Ok(Some("only")), Ok(None)]
+## ```
+public def read_line_result(r: Reader) -> Result(Option(String), FsError):
+    line = host_read_line(r.number)
+    match host_error():
+        case 0: Ok(Some(line))
+        case 11: Ok(None)
+        case _: Error(failure(r.name, "read_line"))
+
+
+## The next line `r` holds, or `None` at the end of the file: the one
+## to loop with, since an empty line and the end are told apart.
+##
+## # Parameters
+## - `r`: the reader.
+##
+## # Returns
+## `Some(line)`, without its line end, or `None` at the end, or where
+## the file cannot be read.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## def longest(r: fs.Reader, best: String) -> String:
+##     match fs.read_line_option(r):
+##         case None: best
+##         case Some(line): longest(r, if len(line) > len(best) then line else best)
+## fs.write_text("words.txt", "fig\nbanana\nkiwi\n")
+## print(fs.with_reader("words.txt", lam r. longest(r, ""), ""))
+## ```
+## ```stdout
+## banana
+## ```
+public def read_line_option(r: Reader) -> Option(String):
+    match read_line_result(r):
+        case Ok(found): found
+        case Error(_): None
+
+
+## The next line `r` holds.
+##
+## # Parameters
+## - `r`: the reader.
+## - `default`: what to answer at the end of the file, or where it
+##   cannot be read; `""` by default.
+##
+## # Returns
+## The line, without its line end, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "first\nsecond\n")
+## print(fs.with_reader("a.txt", lam r. (fs.read_line(r), fs.read_line(r), fs.read_line(r, "(end)")), ("", "", "")))
+## ```
+## ```stdout
+## ("first", "second", "(end)")
+## ```
+public def read_line(r: Reader, default: String = "") -> String:
+    match read_line_result(r):
+        case Ok(Some(line)): line
+        case _: default
+
+
+## Up to `count` characters from `r`, saying why where they cannot be
+## read.
+##
+## # Parameters
+## - `r`: the reader.
+## - `count`: how many characters; fewer are answered at the end.
+##
+## # Returns
+## `Ok(text)` -- `""` at the end -- or `Error` with the `FsError` saying
+## why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "héllo")
+## print(fs.with_reader("a.txt", lam r. fs.read_chars_result(r, 2), Ok("")))
+## ```
+## ```stdout
+## Ok("hé")
+## ```
+public def read_chars_result(r: Reader, count: Int) -> Result(String, FsError):
+    found = host_read_chars(r.number, if count < 0 then 0 else count)
+    answer(found, r.name, "read_chars")
+
+
+## Up to `count` characters from `r`.
+##
+## # Parameters
+## - `r`: the reader.
+## - `count`: how many characters; fewer are answered at the end.
+##
+## # Returns
+## The characters, or `""` at the end or where they cannot be read.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "abcdef")
+## print(fs.with_reader("a.txt", lam r. [fs.read_chars(r, 4), fs.read_chars(r, 4), fs.read_chars(r, 4)], []))
+## ```
+## ```stdout
+## ["abcd", "ef", ""]
+## ```
+public def read_chars(r: Reader, count: Int) -> String:
+    or_default(read_chars_result(r, count), "")
+
+
+## Everything left in `r`, saying why where it cannot be read.
+##
+## # Parameters
+## - `r`: the reader.
+##
+## # Returns
+## `Ok(text)`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "head\nrest\nof it\n")
+## print(fs.with_reader("a.txt", lam r. (fs.read_line(r), fs.read_rest_result(r)), ("", Ok(""))))
+## ```
+## ```stdout
+## ("head", Ok("rest\nof it\n"))
+## ```
+public def read_rest_result(r: Reader) -> Result(String, FsError):
+    found = host_read_chars(r.number, -1)
+    answer(found, r.name, "read_rest")
+
+
+## Everything left in `r`.
+##
+## # Parameters
+## - `r`: the reader.
+##
+## # Returns
+## The rest of the file, or `""` where it cannot be read.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "# comment\ndata\n")
+## print(fs.with_reader("a.txt", lam r. (fs.read_line(r), fs.read_rest(r)), ("", "")))
+## ```
+## ```stdout
+## ("# comment", "data\n")
+## ```
+public def read_rest(r: Reader) -> String:
+    or_default(read_rest_result(r), "")
+
+
+## Tells whether nothing is left to read in `r`.
+##
+## # Parameters
+## - `r`: the reader.
+##
+## # Returns
+## `true` at the end of the file, or where it cannot be read or is
+## closed; `false` while something is left.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "x\n")
+## print(fs.with_reader("a.txt", lam r. [fs.is_eof(r), fs.read_line(r) == "x", fs.is_eof(r)], []))
+## ```
+## ```stdout
+## [false, true, true]
+## ```
+public def is_eof(r: Reader) -> Bool:
+    host_at_end(r.number)
+
+
+## Writes `text` to `w`, saying why where it cannot.
+##
+## # Parameters
+## - `w`: the writer.
+## - `text`: what to write, exactly as it is.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why: `Closed` after
+## `with_writer` has returned, and the rest.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer("a.txt", lam w. fs.write_result(w, "hi"), Ok(())))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def write_result(w: Writer, text: String) -> Result((), FsError):
+    host_write_to(w.number, text)
+    done(w.name, "write")
+
+
+## Writes `text` to `w`, exactly as it is.
+##
+## # Parameters
+## - `w`: the writer.
+## - `text`: what to write.
+##
+## # Returns
+## `true` where it was written, `false` where it could not be. A
+## program may leave the answer unused.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.with_writer("a.txt", lam w. fs.write(w, "a") and fs.write(w, "b"), false)
+## print(fs.read_text("a.txt"))
+## ```
+## ```stdout
+## ab
+## ```
+public def write(w: Writer, text: String) -> Bool:
+    worked(write_result(w, text))
+
+
+## Writes `text` and a newline to `w`, saying why where it cannot.
+##
+## # Parameters
+## - `w`: the writer.
+## - `text`: the line, without its line end.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer("a.txt", lam w. fs.write_line_result(w, "hi"), Ok(())))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def write_line_result(w: Writer, text: String) -> Result((), FsError):
+    write_result(w, text + "\n")
+
+
+## Writes `text` and a newline to `w`.
+##
+## # Parameters
+## - `w`: the writer.
+## - `text`: the line, without its line end.
+##
+## # Returns
+## `true` where it was written, `false` where it could not be.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.with_writer("a.txt", lam w. fs.write_line(w, "one") and fs.write_line(w, "two"), false)
+## print(fs.read_lines("a.txt"))
+## ```
+## ```stdout
+## ["one", "two"]
+## ```
+public def write_line(w: Writer, text: String) -> Bool:
+    worked(write_line_result(w, text))
+
+
+## Writes out what `w` holds back, so that another program reading the
+## file sees it, saying why where it cannot.
+##
+## # Parameters
+## - `w`: the writer.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer("a.txt", lam w. fs.flush_result(w), Ok(())))
+## ```
+## ```stdout
+## Ok(())
+## ```
+public def flush_result(w: Writer) -> Result((), FsError):
+    host_flush(w.number)
+    done(w.name, "flush")
+
+
+## Writes out what `w` holds back, so that another program reading the
+## file sees it. Closing does this too.
+##
+## # Parameters
+## - `w`: the writer.
+##
+## # Returns
+## `true` where it worked, `false` where it did not.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.with_writer("a.txt", lam w. fs.write(w, "x") and fs.flush(w), false))
+## ```
+## ```stdout
+## true
+## ```
+public def flush(w: Writer) -> Bool:
+    worked(flush_result(w))
+
+
+# Folds `f` over the lines left in the open file `number`. Answers the
+# value folded so far, and the failure that stopped it, if one did. A
+# tail call, so a file of any length is read in constant stack.
+def fold_from(number: Int, name: String, acc: a, f: (a, String) -> a) -> (a, Option(FsError)):
+    line = host_read_line(number)
+    match host_error():
+        case 0: fold_from(number, name, f(acc, line), f)
+        case 11: (acc, None)
+        case _: (acc, Some(failure(name, "fold_lines")))
+
+
+# fold_lines, with the value folded so far and the failure that stopped
+# it, or the failure to open the file.
+def fold_open(name: String, init: a, f: (a, String) -> a) -> Result((a, Option(FsError)), FsError):
+    opened(name, 0, "fold_lines", lam number. fold_from(number, name, init, f))
+
+
+## Folds `f` over the lines of the file `name`, reading one at a time,
+## saying why where the file cannot be read.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `init`: the value to start from.
+## - `f`: given the value so far and a line, without its line end,
+##   answers the next value.
+##
+## # Returns
+## `Ok` of the last value, or `Error` with the `FsError` saying why the
+## file could not be opened or read to its end.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("n.txt", "3\n4\n")
+## print(fs.fold_lines_result("n.txt", 0, lam (sum, line). sum + int(line, 0)))
+## ```
+## ```stdout
+## Ok(7)
+## ```
+public def fold_lines_result(name: String, init: a, f: (a, String) -> a) -> Result(a, FsError):
+    match fold_open(name, init, f):
+        case Ok((value, None)): Ok(value)
+        case Ok((_, Some(problem))): Error(problem)
+        case Error(problem): Error(problem)
+
+
+## Folds `f` over the lines of the file `name`, reading one at a time,
+## so a file of any size takes no more memory than its longest line.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `init`: the value to start from.
+## - `f`: given the value so far and a line, without its line end,
+##   answers the next value.
+##
+## # Returns
+## The last value: `init` where the file cannot be opened, and what was
+## folded so far where reading it fails part way.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## import text
+## fs.write_text("sales.csv", "apples,3\npears,4\n")
+## total = fs.fold_lines("sales.csv", 0, lam (sum, line). sum + int(text.split(line, ",")[1], 0))
+## print(total)
+## ```
+## ```stdout
+## 7
+## ```
+public def fold_lines(name: String, init: a, f: (a, String) -> a) -> a:
+    match fold_open(name, init, f):
+        case Ok((value, _)): value
+        case Error(_): init
+
+
+# Calls `f` with a line, for for_lines.
+def each_line(f: (String) -> (), seen: (), line: String) -> ():
+    f(line)
+
+
+## Calls `f` with each line of the file `name`, reading one at a time,
+## saying why where the file cannot be read.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to do with a line, without its line end.
+##
+## # Returns
+## `Ok(())`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## print(fs.for_lines_result("nothing", lam line. print(line)))
+## ```
+## ```stdout
+## Error(NotFound("nothing"))
+## ```
+public def for_lines_result(name: String, f: (String) -> ()) -> Result((), FsError):
+    fold_lines_result(name, (), lam (seen, line). each_line(f, seen, line))
+
+
+## Calls `f` with each line of the file `name`, reading one at a time.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `f`: what to do with a line, without its line end.
+##
+## # Returns
+## `true` where the whole file was read, `false` where it could not be.
+## A program may leave the answer unused.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## import text
+## fs.write_text("log.txt", "ok\nERROR disk\nok\n")
+## fs.for_lines("log.txt", lam line. if text.starts_with(line, "ERROR") then print(line) else ())
+## ```
+## ```stdout
+## ERROR disk
+## ```
+public def for_lines(name: String, f: (String) -> ()) -> Bool:
+    worked(for_lines_result(name, f))
+
+
+## How many lines the file `name` has, saying why where it cannot be
+## read.
+##
+## # Parameters
+## - `name`: the file's path.
+##
+## # Returns
+## `Ok(count)`, or `Error` with the `FsError` saying why.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "1\n2\n3")
+## print(fs.count_lines_result("a.txt"))
+## ```
+## ```stdout
+## Ok(3)
+## ```
+public def count_lines_result(name: String) -> Result(Int, FsError):
+    fold_lines_result(name, 0, lam (count, line). count + 1)
+
+
+## How many lines the file `name` has, read one at a time.
+##
+## # Parameters
+## - `name`: the file's path.
+## - `default`: what to answer where it cannot be read; 0 by default.
+##
+## # Returns
+## The number of lines, or `default`.
+##
+## # Examples
+## ```pyking norun
+## import fs
+## fs.write_text("a.txt", "1\n2\n")
+## print(fs.count_lines("a.txt"), fs.count_lines("nothing", -1))
+## ```
+## ```stdout
+## 2 -1
+## ```
+public def count_lines(name: String, default: Int = 0) -> Int:
+    or_default(count_lines_result(name), default)
+
+
+## Taking paths apart and putting them together, without touching the
+## disk: nothing here fails, or looks at what is there.
+##
+## A path is a String. `join` writes `/` between its parts on every
+## system, so a program prints the same paths everywhere; Windows reads
+## `/` as well as `\`. Every function here reads both `/` and `\` as a
+## separator when the program runs on Windows, and `C:\` and
+## `\\server\share` as the start of an absolute path there; elsewhere
+## `\` is an ordinary character. `native` gives a path back with `\`
+## for showing a Windows user.
+##
+## ```pyking
+## import fs
+## p = fs.path.join_all(["notes", "2024", "june.txt"])
+## print(p)
+## print(fs.path.parent(p), fs.path.file_name(p))
+## print(fs.path.stem(p), fs.path.extension(p))
+## print(fs.path.with_extension(p, "md"))
+## ```
+## ```stdout
+## notes/2024/june.txt
+## Some("notes/2024") Some("june.txt")
+## Some("june") Some("txt")
+## notes/2024/june.md
+## ```
+# submodule path
+
+# Whether the program runs on Windows, where `\` separates too.
+def windows() -> Bool:
+    sys.os() == "windows"
+
+
+# Whether the character at `k` of `p` separates.
+def sep_at(p: String, k: Int) -> Bool:
+    c = strings.char_at(p, k)
+    c == '/' or (c == '\\' and windows())
+
+
+def letter(c: Char) -> Bool:
+    (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')
+
+
+# The first separator in `p` at `k` or after it, or the length of `p`.
+def next_sep(p: String, k: Int) -> Int:
+    if k >= strings.length(p) then strings.length(p) else if sep_at(p, k) then k else next_sep(p, k + 1)
+
+
+# Whether `p` begins with a Windows drive, `C:`.
+def drive(p: String) -> Bool:
+    windows() and strings.length(p) >= 2 and strings.char_at(p, 1) == ':' and letter(strings.char_at(p, 0))
+
+
+# How long the root at the start of `p` is: `/`, and on Windows `C:\`,
+# `C:` (a drive, but relative to its own current directory) or
+# `\\server\share\`. 0 for a relative path.
+def root_length(p: String) -> Int:
+    n = strings.length(p)
+    if drive(p):
+        if n >= 3 and sep_at(p, 2) then 3 else 2
+    else if windows() and n >= 2 and sep_at(p, 0) and sep_at(p, 1):
+        share = next_sep(p, next_sep(p, 2) + 1)
+        if share < n then share + 1 else n
+    else if n >= 1 and sep_at(p, 0):
+        1
+    else:
+        0
+
+
+# The root of `p`, with `/` for each separator in it.
+def root_text(p: String, root: Int) -> String:
+    found = strings.slice(p, 0, root)
+    if windows() then strings.replace(found, "\\", "/") else found
+
+
+# Where `p` ends without the separators it ends in, but never inside its
+# root.
+def trimmed(p: String, root: Int, end: Int) -> Int:
+    if end > root and sep_at(p, end - 1) then trimmed(p, root, end - 1) else end
+
+
+# The last separator in `p` before `k` and after its root; -1 where
+# there is none.
+def last_sep(p: String, root: Int, k: Int) -> Int:
+    if k <= root then -1 else if sep_at(p, k - 1) then k - 1 else last_sep(p, root, k - 1)
+
+
+# Where the last part of `p` starts, which ends at `end`.
+def name_start(p: String, root: Int, end: Int) -> Int:
+    at = last_sep(p, root, end)
+    if at < 0 then root else at + 1
+
+
+# The last dot in `name` that is not its first character; -1 where there
+# is none, so `.bashrc` has no extension.
+def last_dot(name: String, k: Int) -> Int:
+    if k <= 1 then -1 else if strings.char_at(name, k - 1) == '.' then k - 1 else last_dot(name, k - 1)
+
+
+## The separator a path is written with on this system: `\` on Windows,
+## `/` everywhere else. `join` writes `/` on every system, which Windows
+## reads too.
+##
+## # Examples
+## ```pyking
+## import fs
+## import sys
+## print(fs.path.separator == (if sys.os() == "windows" then "\\" else "/"))
+## ```
+## ```stdout
+## true
+## ```
+public path.separator: String = if sys.os() == "windows" then "\\" else "/"
+
+
+## Tells whether `p` is absolute: it names the same file from whichever
+## directory the program runs in.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## `true` where it starts at a root -- `/`, or on Windows `C:\` or
+## `\\server\share` -- and `false` otherwise.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.is_absolute("/etc/hosts"), fs.path.is_absolute("notes.txt"))
+## ```
+## ```stdout
+## true false
+## ```
+public def path.is_absolute(p: String) -> Bool:
+    root = root_length(p)
+    root > 0 and not (drive(p) and root == 2)
+
+
+## `b` added to the path `a`, with a `/` between where `a` does not end
+## in a separator. An absolute `b` is the answer on its own, as it would
+## be from any directory.
+##
+## # Parameters
+## - `a`: the path to start from; `""` answers `b`.
+## - `b`: the path to add.
+##
+## # Returns
+## The joined path.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.join("notes", "june.txt"))
+## print(fs.path.join("notes/", "june.txt"), fs.path.join("notes", "/etc"))
+## ```
+## ```stdout
+## notes/june.txt
+## notes/june.txt /etc
+## ```
+public def path.join(a: String, b: String) -> String:
+    if a == "" or path.is_absolute(b):
+        b
+    else if sep_at(a, strings.length(a) - 1) or (drive(a) and strings.length(a) == 2):
+        a + b
+    else:
+        a + "/" + b
+
+
+## The paths in `parts` joined one after the other, as `join` joins two.
+##
+## # Parameters
+## - `parts`: the paths, in order.
+##
+## # Returns
+## The joined path; `""` where `parts` is empty.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.join_all(["src", "lib", "fs.pyk"]))
+## ```
+## ```stdout
+## src/lib/fs.pyk
+## ```
+public def path.join_all(parts: [String]) -> String:
+    foldl(lam (so_far, part). path.join(so_far, part), "", parts)
+
+
+## The directory `p` is in: `p` without its last part.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## `Some(directory)` -- `Some("")` for a name alone, such as `notes.txt`
+## -- or `None` where `p` is a root or empty, and so has no parent.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.parent("notes/2024/june.txt"), fs.path.parent("/etc"))
+## print(fs.path.parent("june.txt"), fs.path.parent("/"))
+## ```
+## ```stdout
+## Some("notes/2024") Some("/")
+## Some("") None
+## ```
+public def path.parent(p: String) -> Option(String):
+    root = root_length(p)
+    end = trimmed(p, root, strings.length(p))
+    if end == root:
+        None
+    else:
+        at = last_sep(p, root, end)
+        if at < 0 then Some(strings.slice(p, 0, root)) else Some(strings.slice(p, 0, trimmed(p, root, at)))
+
+
+## The last part of `p`: the file's or the directory's own name.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## `Some(name)`, or `None` where `p` ends in `.` or `..`, or is a root
+## or empty. A separator at the end is not a part.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.file_name("notes/june.txt"), fs.path.file_name("notes/"))
+## print(fs.path.file_name("/"), fs.path.file_name("a/.."))
+## ```
+## ```stdout
+## Some("june.txt") Some("notes")
+## None None
+## ```
+public def path.file_name(p: String) -> Option(String):
+    root = root_length(p)
+    end = trimmed(p, root, strings.length(p))
+    name = strings.slice(p, name_start(p, root, end), end)
+    if name == "" or name == "." or name == ".." then None else Some(name)
+
+
+## The last part of `p` without its extension.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## `Some(stem)`, or `None` where `p` has no last part. A name starting
+## with a dot and having no other, such as `.bashrc`, is all stem.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.stem("a/report.tar.gz"), fs.path.stem(".bashrc"))
+## ```
+## ```stdout
+## Some("report.tar") Some(".bashrc")
+## ```
+public def path.stem(p: String) -> Option(String):
+    match path.file_name(p):
+        case None: None
+        case Some(name):
+            dot = last_dot(name, strings.length(name))
+            Some(if dot < 0 then name else strings.slice(name, 0, dot))
+
+
+## The extension of the last part of `p`: what follows its last dot,
+## without the dot.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## `Some(extension)`, or `None` where the last part has no dot, or only
+## a first one, as `.bashrc` has.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.extension("report.tar.gz"), fs.path.extension("README"))
+## ```
+## ```stdout
+## Some("gz") None
+## ```
+public def path.extension(p: String) -> Option(String):
+    match path.file_name(p):
+        case None: None
+        case Some(name):
+            dot = last_dot(name, strings.length(name))
+            if dot < 0 then None else Some(strings.slice(name, dot + 1, strings.length(name)))
+
+
+## `p` with the extension of its last part replaced by `ext`, or given
+## one where it has none.
+##
+## # Parameters
+## - `p`: the path.
+## - `ext`: the new extension, without its dot; `""` takes the extension
+##   away.
+##
+## # Returns
+## The new path; `p` itself where it has no last part.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.with_extension("notes/june.txt", "md"))
+## print(fs.path.with_extension("README", "md"), fs.path.with_extension("a.tar.gz", ""))
+## ```
+## ```stdout
+## notes/june.md
+## README.md a.tar
+## ```
+public def path.with_extension(p: String, ext: String) -> String:
+    root = root_length(p)
+    end = trimmed(p, root, strings.length(p))
+    start = name_start(p, root, end)
+    name = strings.slice(p, start, end)
+    if name == "" or name == "." or name == "..":
+        p
+    else:
+        dot = last_dot(name, strings.length(name))
+        stem = if dot < 0 then name else strings.slice(name, 0, dot)
+        strings.slice(p, 0, start) + stem + (if ext == "" then "" else "." + ext)
+
+
+## The parts of `p`, each directory and the last name: its root first
+## where it has one, written with `/`, then each part between
+## separators. Empty parts and `.` are left out.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## The parts, in order.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.components("/usr//local/./bin/"))
+## print(fs.path.components("src/main.pyk"))
+## ```
+## ```stdout
+## ["/", "usr", "local", "bin"]
+## ["src", "main.pyk"]
+## ```
+public def path.components(p: String) -> [String]:
+    root = root_length(p)
+    rest = strings.slice(p, root, strings.length(p))
+    unified = if windows() then strings.replace(rest, "\\", "/") else rest
+    parts = filter(lam part. part != "" and part != ".", strings.split(unified, "/"))
+    if root == 0 then parts else [root_text(p, root)] + parts
+
+
+# One more part on the parts kept so far, newest first: `..` takes away
+# the one before it where there is one, and is dropped at a root.
+def settle(kept: [String], part: String, rooted: Bool) -> [String]:
+    if part != "..":
+        [part] + kept
+    else:
+        match kept:
+            case []: if rooted then [] else [".."]
+            case [last, ..rest]: if last == ".." then [".."] + kept else rest
+
+
+## `p` written plainly, without looking at the disk: separators made
+## single and written `/`, `.` parts left out, and each `..` taking away
+## the part before it.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## The plain path; `.` where nothing is left. A `..` with nothing
+## before it is kept in a relative path, and dropped at a root. Where a
+## part is a symbolic link, `a/link/..` may name another directory than
+## `a`; `fs.canonical` asks the disk instead.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.normalize("a/./b/../c//d/"), fs.path.normalize("../x/.."))
+## print(fs.path.normalize("/.."), fs.path.normalize("a/.."))
+## ```
+## ```stdout
+## a/c/d ..
+## / .
+## ```
+public def path.normalize(p: String) -> String:
+    root = root_length(p)
+    head = if root == 0 then "" else root_text(p, root)
+    parts = path.components(p)
+    names = if root == 0 then parts else list.rest(parts)
+    kept = list.reverse(foldl(lam (so_far, part). settle(so_far, part, root > 0), [], names))
+    body = strings.join(kept, "/")
+    if head == "" and body == "":
+        "."
+    else if head != "" and body != "" and not strings.ends_with(head, "/"):
+        head + "/" + body
+    else:
+        head + body
+
+
+# What is left of `parts` once `prefix` is taken off its front, or None
+# where it is not its front.
+def without_prefix(parts: [String], prefix: [String]) -> Option(String):
+    match prefix:
+        case []:
+            Some(strings.join(parts, "/"))
+        case [first, ..more]:
+            match parts:
+                case [part, ..rest]: if part == first then without_prefix(rest, more) else None
+                case []: None
+
+
+## `p` relative to the directory `base`: what is left of it once `base`
+## is taken off its front, compared part by part.
+##
+## # Parameters
+## - `p`: the path.
+## - `base`: the directory to be relative to.
+##
+## # Returns
+## `Some(rest)` -- `Some("")` where the two are the same -- or `None`
+## where `p` is not inside `base`.
+##
+## # Examples
+## ```pyking
+## import fs
+## print(fs.path.relative_to("/home/ada/notes/a.txt", "/home/ada"))
+## print(fs.path.relative_to("/etc/hosts", "/home"))
+## ```
+## ```stdout
+## Some("notes/a.txt")
+## None
+## ```
+public def path.relative_to(p: String, base: String) -> Option(String):
+    without_prefix(path.components(p), path.components(base))
+
+
+## `p` written with the separator of this system: each `/` turned into
+## `\` on Windows, for a message to a Windows user; `p` itself
+## elsewhere.
+##
+## # Parameters
+## - `p`: the path.
+##
+## # Returns
+## The path as the system writes it.
+##
+## # Examples
+## ```pyking
+## import fs
+## import sys
+## shown = fs.path.native("notes/june.txt")
+## print(shown == (if sys.os() == "windows" then "notes\\june.txt" else "notes/june.txt"))
+## ```
+## ```stdout
+## true
+## ```
+public def path.native(p: String) -> String:
+    if windows() then strings.replace(p, "/", "\\") else p

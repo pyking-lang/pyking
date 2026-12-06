@@ -402,6 +402,12 @@ is -1, and their twins `int_option`, `float_option`, `bool_option` and `char_opt
 answer an Option: `int_option("x")` is `None`. See [Error
 handling](/documentation/language/error-handling/).
 
+The library [`fs`](/libraries/fs/) does the rest of what a program does
+with files: `fs.read_lines`, `fs.list_dir` and `fs.walk`, `fs.copy_file`
+and `fs.remove_dir_all`, `fs.fold_lines` for a file too big to read at
+once, and `fs.path.join` and its kin for taking paths apart. [Working with
+files](/documentation/files/) shows it, and `sys`, a task at a time.
+
 ### The `loop` loop
 
 `loop` carries values from one turn to the next, with no mutable

@@ -1,0 +1,7 @@
+true
+true true
+Error("No such file or directory") false true
+Error("Not a directory")
+true Some("inner") inside
+["deeper", "note.txt"] true true
+Ok(()) true made

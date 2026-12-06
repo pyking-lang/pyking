@@ -194,6 +194,7 @@ export async function mountCells(placeholders, options = {}) {
       const index = offset + spec.index;
       cells.cells.push(new Cell(cells, { ...spec, index, id: `cell-${index + 1}` }, element));
     }
+    cells.showNorun(placeholder);
     fragments += 1;
     cells.fragments.push(placeholder);
     made.push([doc, placeholder]);
@@ -209,6 +210,7 @@ export async function mountCells(placeholders, options = {}) {
   const drawn = made.reduce((before, [doc, placeholder]) =>
     before.then(() => cells.makePictures(doc, placeholder, cfg.baseURL ?? "")), Promise.resolve());
   await cells.init();
+  for (const placeholder of cells.fragments) cells.highlightAll(placeholder);
   cells.picturesMade = drawn;
   cells.restoreEdits();
   return cells;
@@ -241,6 +243,7 @@ class Cells {
       ?? web.createRuntime({ webrun: cfg.webrunURL, pyking: cfg.pykingURL });
     this.runtime.setWarnings?.(cfg.warnings ?? []);
     this.cells = [];
+    this.shown = [];           // the `norun` cells: shown as cells, never run
     this.queue = Promise.resolve();
     this.generation = 0;       // bumped by Stop, which cancels what is queued
     this.running = null;       // the Cell executing now
@@ -338,11 +341,12 @@ class Cells {
    *  () -> () */
   attachWhenSeen() {
     this.editorsReady = true;
+    const all = [...this.cells, ...this.shown];
     if (!globalThis.IntersectionObserver) {
-      for (const cell of this.cells) cell.ensureEditor();
+      for (const cell of all) cell.ensureEditor();
       return;
     }
-    const byElement = new Map(this.cells.map((cell) => [cell.element, cell]));
+    const byElement = new Map(all.map((cell) => [cell.element, cell]));
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
@@ -350,13 +354,14 @@ class Cells {
         byElement.get(entry.target)?.ensureEditor();
       }
     }, { rootMargin: "800px 0px" });
-    for (const cell of this.cells) observer.observe(cell.element);
+    for (const cell of all) observer.observe(cell.element);
   }
 
   /** The elements the theme is set on: the `.pkn-notebook` around each
    *  cell and each fragment. () -> [Element] */
   themed() {
-    const elements = [...this.cells.map((cell) => cell.element), ...this.fragments];
+    const elements = [...this.cells, ...this.shown].map((cell) => cell.element)
+      .concat(this.fragments);
     return [...new Set(elements.map((element) => element.closest(".pkn-notebook")))]
       .filter(Boolean);
   }
@@ -390,8 +395,63 @@ class Cells {
       this.ui.theme.title = `Theme: ${this.themeChoice} (click to change)`;
       this.ui.theme.setAttribute("aria-label", this.ui.theme.title);
     }
-    for (const cell of this.cells) cell.editor?.setTheme(ACE_THEME[theme]);
+    for (const cell of [...this.cells, ...this.shown]) cell.editor?.setTheme(ACE_THEME[theme]);
     for (const editor of this.statics ?? []) editor.setTheme(ACE_THEME[theme]);
+  }
+
+  /** Makes each `norun` Pyking block the renderer wrote in `root` a
+   *  cell that cannot be run, which keeps the block's `data-part` so
+   *  that the output a document shows for it goes in it, as it does in
+   *  a cell that runs. Element -> () */
+  showNorun(root) {
+    for (const pre of root.querySelectorAll('pre.pkn-code[data-lang="pyking"][data-part]')) {
+      const placeholder = document.createElement("div");
+      pre.replaceWith(placeholder);
+      pre.className = "pkn-cell-fallback";
+      placeholder.append(pre);
+      const index = this.shown.length;
+      const cell = new Cell(this, {
+        index, id: `shown-${index + 1}`, source: pre.textContent,
+        attrs: { norun: true, readonly: true, error: false }, stdin: null, args: null,
+      }, placeholder);
+      cell.element.dataset.part = pre.dataset.part;
+      this.shown.push(cell);
+    }
+  }
+
+  /** Highlights every other static code block the renderer wrote in
+   *  `root`, in its language's mode, or makes it copyable where the
+   *  language has none. Element -> () */
+  highlightAll(root) {
+    for (const pre of root.querySelectorAll("pre.pkn-code")) {
+      if (MODES[pre.dataset.lang]) this.highlight(pre);
+      else copyable(pre, pre.textContent);
+    }
+  }
+
+  /** A static code block as a read-only editor in its language's mode.
+   *  Element -> () */
+  highlight(pre) {
+    const mode = MODES[pre.dataset.lang];
+    if (!mode) return;
+    const text = pre.textContent;
+    const holder = document.createElement("div");
+    holder.className = "pkn-static";
+    pre.replaceWith(holder);
+    copyable(holder, text);
+    const editor = ace.edit(holder, {
+      ...this.editorOptions(),
+      mode: "ace/mode/" + mode,
+      readOnly: true,
+      showGutter: false,
+      highlightActiveLine: false,
+      highlightGutterLine: false,
+    });
+    editor.setValue(text, -1);
+    editor.renderer.setPadding(16);
+    editor.renderer.setScrollMargin(10, 10, 0, 0);
+    editor.renderer.$cursorLayer.element.style.display = "none";
+    this.statics = [...(this.statics ?? []), editor];
   }
 
   cycleTheme() {
@@ -719,10 +779,7 @@ class Notebook extends Cells {
     // First in the run queue: the text may show what they make.
     this.picturesMade = this.makePictures(this.doc, this.host, this.baseURL);
     await super.init();
-    for (const pre of this.host.querySelectorAll("pre.pkn-code")) {
-      if (MODES[pre.dataset.lang]) this.highlight(pre);
-      else copyable(pre, pre.textContent);
-    }
+    this.highlightAll(this.host);
     if (this.activities[0]?.checks) this.check();
   }
 
@@ -778,6 +835,7 @@ class Notebook extends Cells {
     // Cells in document order, so the [n] of a cell and Shift+Enter's
     // next cell follow the page even when a task moves one.
     this.cells.sort((a, b) => a.spec.index - b.spec.index);
+    this.showNorun(host);
     this.activities.push(new Activities(this, doc, host, {
       mode: cfg.mode,
       storageKey: cfg.storageKey ?? (cfg.url ? new URL(cfg.url, document.baseURI).href
@@ -825,31 +883,6 @@ class Notebook extends Cells {
     update();
   }
 
-  /** A static code block as a read-only editor in its language's mode.
-   *  Element -> () */
-  highlight(pre) {
-    const mode = MODES[pre.dataset.lang];
-    if (!mode) return;
-    const text = pre.textContent;
-    const holder = document.createElement("div");
-    holder.className = "pkn-static";
-    pre.replaceWith(holder);
-    copyable(holder, text);
-    const editor = ace.edit(holder, {
-      ...this.editorOptions(),
-      mode: "ace/mode/" + mode,
-      readOnly: true,
-      showGutter: false,
-      highlightActiveLine: false,
-      highlightGutterLine: false,
-    });
-    editor.setValue(text, -1);
-    editor.renderer.setPadding(16);
-    editor.renderer.setScrollMargin(10, 10, 0, 0);
-    editor.renderer.$cursorLayer.element.style.display = "none";
-    this.statics = [...(this.statics ?? []), editor];
-  }
-
   /** Typesets every math span with KaTeX, loaded only for a document
    *  that has some. A formula KaTeX cannot read is shown as written. */
   async renderMath() {
@@ -886,16 +919,19 @@ class Cell {
     this.marker = null;
     this.outputSize = 0;
 
-    const { error, readonly } = spec.attrs;
+    const { error, readonly, norun } = spec.attrs;
     const element = document.createElement("div");
-    element.className = "pkn-cell";
+    // A `norun` cell looks as a cell does, but has no Run button and
+    // cannot be edited: it is code to read, such as a program that needs
+    // a filesystem, which a page in a browser has not.
+    element.className = norun ? "pkn-cell pkn-norun" : "pkn-cell";
     element.id = spec.id;
     element.innerHTML = `
       <div class="pkn-cell-side">
-        <button class="pkn-run" data-r="run" title="Run (Shift+Enter)"
+        ${norun ? "" : `<button class="pkn-run" data-r="run" title="Run (Shift+Enter)"
                 aria-label="Run cell ${spec.index + 1}">${ICON.run}</button>
         <button class="pkn-stop pkn-hidden" data-r="stop" title="Stop"
-                aria-label="Stop">${ICON.stop}</button>
+                aria-label="Stop">${ICON.stop}</button>`}
         <span class="pkn-count" data-r="count"></span>
       </div>
       <div class="pkn-cell-main">
@@ -970,8 +1006,8 @@ class Cell {
         }
       });
     }
-    this.ui.run.addEventListener("click", () => this.run());
-    this.ui.stop.addEventListener("click", () => this.notebook.stop());
+    this.ui.run?.addEventListener("click", () => this.run());
+    this.ui.stop?.addEventListener("click", () => this.notebook.stop());
     this.ui.reset.addEventListener("click", () => this.reset());
     // What the embedding page offers to do with a cell's code -- the
     // playground's Help tab copies it into the editor.
@@ -1064,7 +1100,7 @@ class Cell {
     const editor = ace.edit(host, {
       ...this.notebook.editorOptions(),
       mode: "ace/mode/pyking",
-      readOnly: this.spec.attrs.readonly,
+      readOnly: this.spec.attrs.readonly || this.spec.attrs.norun,
       highlightActiveLine: false,
       highlightGutterLine: false,
     });
@@ -1091,16 +1127,18 @@ class Cell {
     // textarea before any listener outside it would hear them.
     const bind = (name, bindKey, exec) =>
       editor.commands.addCommand({ name, bindKey, exec, readOnly: true });
-    bind("pknRunAdvance", { win: "Shift-Enter", mac: "Shift-Enter" }, () => {
-      this.run();
-      this.notebook.focusAfter(this);
-    });
-    // On a Mac, Control as well as Command, as in the playground.
-    bind("pknRun", { win: "Ctrl-Enter", mac: "Command-Enter|Ctrl-Enter" }, () => this.run());
+    if (!this.spec.attrs.norun) {
+      bind("pknRunAdvance", { win: "Shift-Enter", mac: "Shift-Enter" }, () => {
+        this.run();
+        this.notebook.focusAfter(this);
+      });
+      // On a Mac, Control as well as Command, as in the playground.
+      bind("pknRun", { win: "Ctrl-Enter", mac: "Command-Enter|Ctrl-Enter" }, () => this.run());
+    }
     bind("pknLeave", { win: "Esc", mac: "Esc" }, () => editor.blur());
     this.editor = editor;
     if (this.notebook.running === this) editor.setReadOnly(true);
-    this.analyze();
+    if (!this.spec.attrs.norun) this.analyze();
   }
 
   source() {
@@ -1116,6 +1154,7 @@ class Cell {
   /** Runs the cell; `until` is a task's compare-until limit, which
    *  Submit's run of an answer stops at. {events, patterns}? -> Promise */
   run(until = null) {
+    if (this.spec.attrs.norun) return Promise.resolve();
     this.ensureEditor();
     if (!this.editor) return Promise.resolve();
     if (this.state === "queued" || this.state === "running") return Promise.resolve();

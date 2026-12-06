@@ -87,7 +87,7 @@ excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-
 
 [[cases]]
 file = "stress_fs_pipeline.pyk"
-libs = ["option", "result", "fs", "text"]
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
@@ -1437,17 +1437,55 @@ modules = ["external_web_mod1_external.pyk"]
 
 [[cases]]
 file = "lib_fs_roundtrip.pyk"
-libs = ["option", "result", "fs"]
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
 
 [[cases]]
 file = "lib_fs_exists.pyk"
-libs = ["option", "result", "fs"]
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
 
 [[cases]]
 file = "lib_fs_errors.pyk"
-libs = ["option", "result", "fs"]
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+# fs.path never touches the disk, so it runs in a browser too; it takes
+# the separators of the system the program runs on, which for the suite
+# is Linux or macOS.
+
+[[cases]]
+file = "lib_fs_path.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+
+[[cases]]
+file = "lib_fs_path_parts.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "lib_fs_files.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "lib_fs_dirs.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "lib_fs_lines.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
+
+[[cases]]
+file = "lib_fs_scalar.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
+excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system" }
+
+[[cases]]
+file = "lib_sys_dirs.pyk"
+libs = ["option", "result", "prelude", "list", "text", "sys", "fs"]
 excluded = { web = "a browser page has no file system", iweb = "a browser page has no file system", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # `sys` builds lists, which C does not compile yet, so `sys.args`
@@ -1456,12 +1494,12 @@ excluded = { web = "a browser page has no file system", iweb = "a browser page h
 
 [[cases]]
 file = "lib_sys_arguments.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 excluded = { web = "a browser page has no command-line arguments", iweb = "a browser page has no command-line arguments", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "lib_sys_environment.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 excluded = { web = "a browser page has no environment variables", iweb = "a browser page has no environment variables", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
@@ -1505,7 +1543,7 @@ modules = ["module_reserved_export_mod1.pyk"]
 
 [[cases]]
 file = "lib_sys_arguments_passed.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 arguments = ["alpha", "beta gamma"]
 excluded = { web = "a browser page has no command-line arguments", iweb = "a browser page has no command-line arguments", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
@@ -1520,13 +1558,13 @@ file = "hello_world.pyk"
 
 [[cases]]
 file = "lib_sys_use_args.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 arguments = ["3", "Hello world!"]
 excluded = { web = "a browser page has no command-line arguments", iweb = "a browser page has no command-line arguments", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 [[cases]]
 file = "lib_sys_use_args_usage.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 excluded = { web = "a browser page has no command-line arguments", iweb = "a browser page has no command-line arguments", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # Two libraries at once. `sys` is named before `fs` on purpose: it puts
@@ -1536,7 +1574,7 @@ excluded = { web = "a browser page has no command-line arguments", iweb = "a bro
 
 [[cases]]
 file = "lib_two_libraries.pyk"
-libs = ["sys", "option", "result", "fs"]
+libs = ["option", "result", "sys", "prelude", "list", "text", "fs"]
 excluded = { web = "a browser page has no environment variables", iweb = "a browser page has no environment variables", c = "a list needs a heap that is freed, which plain C has not: c23-gc compiles it" }
 
 # The io library: standard output beside `print`, and standard input.
@@ -1560,12 +1598,12 @@ excluded = { web = "a browser page has no standard input", iweb = "a browser pag
 
 [[cases]]
 file = "lib_sys_exit.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 exit_code = 3
 
 [[cases]]
 file = "lib_sys_exit_value.pyk"
-libs = ["sys"]
+libs = ["option", "result", "sys"]
 exit_code = 4
 
 # `debug`: `print`'s twin, writing to standard error. A sibling .err file
@@ -2235,6 +2273,10 @@ file = "closure_downward.pyk"
 
 [[cases]]
 file = "generic_instances.pyk"
+
+[[cases]]
+file = "generic_unit_instance.pyk"
+libs = ["option", "result", "sys"]
 
 [[cases]]
 file = "module_generic.pyk"

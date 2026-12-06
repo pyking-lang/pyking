@@ -4,11 +4,15 @@
 #
 # Every type here is an Int, a String or a Bool, so the boundary carries
 # all of it on every target (docs/modules.md, "What may cross the
-# boundary"). A failure cannot cross as a Result, so each host keeps the
-# last one, as C's `errno` does: `host_error` is its kind, 0 where the
-# last call worked, and `host_error_text` the host's own words for it.
-# fs.pyk turns the two into an `FsError`. The kinds, which every host
-# numbers alike:
+# boundary"). A list does not cross on Java and plain C, so a directory
+# is listed one entry at a time (`host_list`, then `host_entry`), and an
+# open file is a number the host keeps a table of.
+#
+# A failure cannot cross as a Result, so each host keeps the last one,
+# as C's `errno` does: `host_error` is its kind, 0 where the last call
+# worked, and `host_error_text` the host's own words for it. fs.pyk
+# turns the two into an `FsError`. The kinds, which every host numbers
+# alike:
 #
 #   0  the last call worked
 #   1  nothing is there                      NotFound
@@ -20,18 +24,35 @@
 #   7  something is there already            AlreadyExists
 #   8  a part of the path is not a directory NotADirectory
 #   9  the directory is not empty            DirectoryNotEmpty
+#  10  no file is open under that number     Closed
+#  11  the end of the file: no line is left  (not a failure: read_line)
+#  12  rename cannot cross filesystems       Other, which `move` copies past
 #
 # Text is read and written as UTF-8 on every target, and read strictly:
 # a file that is not valid UTF-8 is kind 4 on each, rather than one host
 # replacing what another refuses.
+#
+# The parameters are called `name` rather than `path`, here and in
+# fs.pyk: `path` is the submodule `fs.path`, and a submodule's name is
+# taken in the whole of its module (PYKING.md, "Submodules").
 
-# The whole of the file at `path`, as text; "" where it cannot be read,
+# --- whole files ---
+
+# The whole of the file `name`, as text; "" where it cannot be read,
 # with `host_error` saying why.
-def host_read(path: String) -> String
+def host_read(name: String) -> String
 
-# `text` written to the file at `path`, replacing what it held and
-# making it where it is missing; `host_error` says whether it worked.
-def host_write(path: String, text: String) -> ()
+# `text` written to the file `name`, replacing what it held and making
+# it where it is missing; `host_error` says whether it worked.
+def host_write(name: String, text: String) -> ()
+
+# `text` added to the end of the file `name`, which is made where it is
+# missing.
+def host_append(name: String, text: String) -> ()
+
+# A new file `name` holding `text`; kind 7 where something is there
+# already, and then nothing is written.
+def host_create_new(name: String, text: String) -> ()
 
 # The kind of the last call's failure, by the table above: 0 where it
 # worked.
@@ -41,11 +62,12 @@ def host_error() -> Int
 # worked.
 def host_error_text() -> String
 
-## Tells whether there is a file at `path`. A directory is not a file.
+## Tells whether there is a file at `name`. A directory is not a file:
+## `is_dir` asks about one.
 ##
 ## # Parameters
-## - `path`: the file, relative to the directory the program runs in, or
-##   absolute.
+## - `name`: the file's path, relative to the directory the program runs
+##   in, or absolute.
 ##
 ## # Returns
 ## `true` when the file exists, `false` otherwise -- in a browser
@@ -59,4 +81,103 @@ def host_error_text() -> String
 ## ```stdout
 ## false
 ## ```
-public def exists(path: String) -> Bool
+public def exists(name: String) -> Bool
+
+# --- what is at a path ---
+
+# What is at `name`: -1 where nothing is (or it cannot be asked, with
+# `host_error` saying why), 1 a file, 2 a directory, 3 a symbolic link
+# (only where `follow` is false; where it is true a link is asked about
+# what it leads to), 4 anything else. It keeps what it found for the
+# three calls after it.
+def host_stat(name: String, follow: Bool) -> Int
+
+# The last `host_stat`'s size in bytes; 0 for a directory.
+def host_size() -> Int
+
+# The last `host_stat`'s time of the last change, in whole seconds since
+# 1970.
+def host_modified() -> Int
+
+# Whether the last `host_stat` found nothing that may be written: no
+# write permission for anyone.
+def host_readonly() -> Bool
+
+# --- directories ---
+
+# Reads the directory `name` and answers how many entries it has, not
+# counting `.` and `..`; -1 where it cannot be read. `host_entry` then
+# answers each, in the host's own order: fs.pyk sorts them.
+def host_list(name: String) -> Int
+
+# The name of entry `i` of the last `host_list`, counted from 0.
+def host_entry(i: Int) -> String
+
+# Makes the directory `name`, whose parent must exist.
+def host_create_dir(name: String) -> ()
+
+# Removes the file (or the symbolic link) `name`.
+def host_remove_file(name: String) -> ()
+
+# Removes the empty directory `name`.
+def host_remove_dir(name: String) -> ()
+
+# Renames `source` to `dest`, replacing a file there where the host
+# allows it; kind 12 where the two are on different filesystems.
+def host_rename(source: String, dest: String) -> ()
+
+# Copies the contents of the file `source` to `dest`, replacing what it
+# held. Answers 0 where it worked, 1 where `source` could not be read,
+# 2 where `dest` could not be written; `host_error` says why.
+def host_copy_file(source: String, dest: String) -> Int
+
+# The system's directory for temporary files.
+def host_temp_dir() -> String
+
+# Makes a new, empty directory (`dir`) or file with a name no other has,
+# in the directory for temporary files, starting with `prefix`; answers
+# its path, or "" where it could not.
+def host_make_temp(prefix: String, dir: Bool) -> String
+
+# `name` as an absolute path, with every symbolic link, `.` and `..`
+# resolved; "" where nothing is there.
+def host_canonical(name: String) -> String
+
+# Takes away every write permission of `name` (`flag`), or gives its
+# owner back the permission to write.
+def host_set_readonly(name: String, flag: Bool) -> ()
+
+# What the symbolic link `name` leads to, as written in it.
+def host_read_link(name: String) -> String
+
+# Makes `link` a symbolic link leading to `target`.
+def host_symlink(target: String, link: String) -> ()
+
+# --- open files ---
+
+# Opens the file `name` -- `mode` 0 to read, 1 to write (replacing what
+# it held), 2 to append -- and answers its number, or -1 where it cannot
+# be opened. A number is never given out twice, so one that is closed
+# stays closed.
+def host_open(name: String, mode: Int) -> Int
+
+# The next line of the open file `number`, without its line end: a
+# newline, or a carriage return and a newline. Kind 11 at the end, where
+# no line is left, and then "".
+def host_read_line(number: Int) -> String
+
+# Up to `count` characters of the open file `number`, fewer at its end;
+# everything left where `count` is negative.
+def host_read_chars(number: Int, count: Int) -> String
+
+# Whether nothing is left to read in the open file `number`.
+def host_at_end(number: Int) -> Bool
+
+# Writes `text` to the open file `number`.
+def host_write_to(number: Int, text: String) -> ()
+
+# Writes out what the open file `number` holds back.
+def host_flush(number: Int) -> ()
+
+# Closes the open file `number`, writing out what it holds back first.
+def host_close(number: Int) -> ()

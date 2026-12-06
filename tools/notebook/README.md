@@ -89,7 +89,7 @@ x := 2                              # meant to be refused
 ```
 
 ```pyking norun
-def f(x): ...                       # highlighted only: a fragment
+def f(x): ...                       # shown as a cell, never run
 ```
 ````
 
@@ -136,7 +136,10 @@ way test mode checks it (see "Test mode"). A
 it is read from, and a ```` ```stderr ```` block what `debug` writes.
 
 An `error` cell shows its refusal as the intended result, labelled so, and
-warns if it unexpectedly runs. `{.pyking .norun}` is read the same as
+warns if it unexpectedly runs. A `norun` cell looks as any cell does,
+highlighted and with the stdout block after it shown in it, but has no
+Run button and cannot be edited: it is for a fragment, or for a program
+that needs what a page has not, such as a filesystem. `{.pyking .norun}` is read the same as
 `pyking norun`. `pyking playground` is the website's: there it puts a
 link below the block that opens the playground with its code, and a
 notebook accepts it and does nothing with it. A block in any other language is shown highlighted

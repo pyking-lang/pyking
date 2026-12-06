@@ -40,10 +40,20 @@ def sq(x: Int) -> Int: x * x
 print(sq(7))
 ```
 
-A fragment, highlighted but not runnable:
+A fragment, shown as a cell but not runnable:
 
 ```pyking norun
 def f(x): ...
+```
+
+A program that is not run here, with what it prints shown in its cell:
+
+```pyking norun
+print("shown, not run")
+```
+
+```stdout visible = true
+shown, not run
 ```
 
 The same fragment with the other header form and fence:

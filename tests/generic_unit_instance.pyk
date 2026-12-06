@@ -1,0 +1,54 @@
+# A polymorphic function at the unit type: on C an instance whose result
+# is the unit type is a void function, in the module that writes it and
+# in each call to it -- here and in another module's (`sys.exit`), as a
+# statement and as a value.
+
+import sys
+
+
+def same(x: a) -> a:
+    x
+
+
+def never(why: String) -> a:
+    panic(why)
+
+
+def keep(f: (a) -> a, x: a) -> a:
+    f(x)
+
+
+def check(n: Int) -> ():
+    if n < 0:
+        never("negative")
+    else:
+        print("checked", n)
+
+
+same(())
+u = same(())
+print(u, same(()))
+print(keep(same, ()))
+show: (()) -> () = same
+print(show(()))
+check(3)
+
+def inner(n: Int) -> Int:
+    def local(x: b) -> b:
+        x
+    local(())
+    local(n)
+
+print(inner(4))
+
+code = 0
+match code:
+    case 1:
+        eprint("not reached")
+        sys.exit(1)
+    case _:
+        print("matched")
+if code > 0:
+    sys.exit(code)
+print("done")
+sys.exit(0)

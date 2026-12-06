@@ -225,7 +225,8 @@ span.pkn-math-display { margin: .5rem 0; }
 .pkn-footnotes li :target, .pkn-footnotes li:target { background: var(--pkn-accent-soft); }
 .pkn-fnback { text-decoration: none !important; }
 
-/* static code: another language, or Pyking that does not run */
+/* static code: another language (a `norun` Pyking block is a cell
+   without a Run button: .pkn-norun) */
 .pkn-prose pre.pkn-code, .pkn-static, .pkn-cell-fallback {
   font-family: var(--pkn-mono); font-size: 14px; line-height: 1.5;
 }
